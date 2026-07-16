@@ -1,0 +1,2640 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>쓸모한바퀴 — 숲속 마을 분리수거</title>
+<style>
+  /* ===== 기본 설정 ===== */
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+    background: #2d5a3d;
+    /* 아이들이 드래그할 때 화면이 스크롤되거나 글자가 선택되지 않게 막습니다 */
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  #app {
+    position: relative;
+    width: 100%; height: 100%;
+    max-width: 900px; margin: 0 auto;
+    overflow: hidden;
+    background: linear-gradient(#87ceeb 0%, #b8e4c9 55%, #7cb98a 100%);
+  }
+
+  .screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+  .screen.on { display: flex; }
+
+  /* ===== 상단바 ===== */
+  .topbar { display: flex; gap: 8px; padding: 10px 12px; align-items: center; z-index: 20; }
+  .coin {
+    background: rgba(255,255,255,.92); border-radius: 999px;
+    padding: 8px 16px; font-size: 21px; font-weight: 800; color: #4a3520;
+    box-shadow: 0 3px 0 rgba(0,0,0,.15); white-space: nowrap;
+  }
+  .spacer { flex: 1; }
+
+  /* ===== 버튼 ===== */
+  button { font-family: inherit; cursor: pointer; border: none; font-weight: 800; }
+  .btn {
+    background: #ffb84d; color: #5b3a10; border-radius: 20px;
+    padding: 15px 22px; font-size: 21px; box-shadow: 0 5px 0 #d8912f;
+    transition: transform .08s, box-shadow .08s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #d8912f; }
+  .btn.green { background: #6ec87a; color: #1f4527; box-shadow: 0 5px 0 #4e9c59; }
+  .btn.green:active { box-shadow: 0 1px 0 #4e9c59; }
+  .btn.gray  { background: #dfe6e0; color: #5a6b5d; box-shadow: 0 5px 0 #b6c2b8; }
+  .btn.gray:active { box-shadow: 0 1px 0 #b6c2b8; }
+  .btn:disabled { filter: grayscale(.8); opacity: .55; }
+  .icon-btn {
+    background: rgba(255,255,255,.92); border-radius: 18px;
+    width: 60px; height: 60px; font-size: 32px; box-shadow: 0 3px 0 rgba(0,0,0,.15);
+  }
+  .icon-btn:active { transform: translateY(2px); }
+
+  /* ===== 푸라 (가이드 캐릭터) ===== */
+  /* 마을 물건은 아래쪽에 있을수록 앞에 오도록 z-index를 씁니다(0~100).
+     푸라와 우체통은 물건에 가려지면 안 되니 그보다 높게 둡니다. */
+  .pura-wrap {
+    position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center;
+    z-index: 300; pointer-events: none; max-width: 92%;
+  }
+  .bubble {
+    background: #fff; border-radius: 18px; padding: 11px 16px;
+    font-size: 18px; font-weight: 700; color: #34432f; line-height: 1.45;
+    text-align: center; box-shadow: 0 4px 10px rgba(0,0,0,.18);
+    margin-bottom: 8px; max-width: 100%; position: relative;
+  }
+  .bubble::after {
+    content: ''; position: absolute; bottom: -9px; left: 50%;
+    transform: translateX(-50%);
+    border: 10px solid transparent; border-top-color: #fff; border-bottom: 0;
+  }
+  .pura { font-size: 56px; line-height: 1; filter: drop-shadow(0 4px 3px rgba(0,0,0,.25)); }
+  .pura.jump { animation: jump .5s ease; }
+  @keyframes jump { 0%,100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-24px) scale(1.12); } }
+
+  /* 게임 화면에서는 세로 공간을 아끼려고 푸라를 가로로 눕힙니다 */
+  .pura-row { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; z-index: 15; }
+  .pura-row .pura { font-size: 52px; flex-shrink: 0; }
+  .bubble.side { margin-bottom: 0; flex: 1; text-align: left; font-size: 16px; padding: 9px 14px; }
+  .bubble.side::after {
+    bottom: auto; left: -8px; top: 50%; transform: translateY(-50%);
+    border: 9px solid transparent; border-right-color: #fff; border-left: 0;
+  }
+
+  /* ===== 홈: 숲속 마을 ===== */
+  #village { position: relative; flex: 1; overflow: hidden; }
+
+  /* 나무 간판 타이틀. 그림 파일 대신 SVG로 그려서 index.html 안에 넣었습니다.
+     → 따로 챙길 이미지 파일이 없고, 화면이 커져도 글씨가 안 깨집니다. */
+  #signboard {
+    position: absolute; left: 50%; top: 4px;
+    transform: translateX(-50%);
+    width: min(90%, 430px);
+    z-index: 110;              /* 마을 물건(0~100)보다 앞, 팝업(1000)보다는 뒤 */
+    pointer-events: none;      /* 간판이 물건 드래그를 막지 않게 */
+    filter: drop-shadow(0 6px 5px rgba(0,0,0,.22));
+    animation: signDrop .7s cubic-bezier(.2,1.5,.4,1);
+  }
+  #signboard svg { display: block; width: 100%; height: auto; }
+  @keyframes signDrop {
+    from { transform: translateX(-50%) translateY(-30px) rotate(-3deg); opacity: 0; }
+  }
+  /* 세로가 짧은 화면(가로로 눕힌 폰)에서는 간판이 마을을 다 먹지 않게 줄입니다 */
+  @media (max-height: 560px) { #signboard { width: min(64%, 330px); } }
+  .village-item {
+    position: absolute; transform: translate(-50%, -100%);
+    font-size: 42px; line-height: 1;
+    filter: drop-shadow(0 4px 3px rgba(0,0,0,.25));
+    animation: pop .4s cubic-bezier(.2,1.6,.4,1);
+    cursor: grab; touch-action: none;
+  }
+  /* 끌고 있는 동안: 애니메이션을 끄고(위치와 싸우지 않게) 살짝 띄웁니다 */
+  .village-item.dragging {
+    animation: none !important;
+    cursor: grabbing;
+    filter: drop-shadow(0 12px 10px rgba(0,0,0,.35));
+    transform: translate(-50%, -100%) scale(1.15);
+  }
+  .village-item.animal { animation: hop 2.4s ease-in-out infinite; cursor: default; }
+  @keyframes pop { from { transform: translate(-50%,-100%) scale(0); } }
+  @keyframes hop {
+    0%,70%,100% { transform: translate(-50%,-100%) translateY(0); }
+    80% { transform: translate(-50%,-100%) translateY(-10px); }
+    90% { transform: translate(-50%,-100%) translateY(0); }
+  }
+  #mailbox {
+    position: absolute; left: 7%; bottom: 14%; z-index: 200;
+    font-size: 62px; background: none;
+    filter: drop-shadow(0 4px 3px rgba(0,0,0,.25));
+  }
+  #mailbox:active { transform: scale(.92); }
+  .badge {
+    position: absolute; top: -4px; right: -6px;
+    background: #e94b3c; color: #fff; font-size: 13px;
+    min-width: 22px; height: 22px; border-radius: 999px;
+    display: flex; align-items: center; justify-content: center;
+    border: 3px solid #fff; animation: shake 1.2s ease-in-out infinite;
+  }
+  @keyframes shake { 0%,85%,100% { transform: rotate(0); } 90% { transform: rotate(-14deg); } 95% { transform: rotate(14deg); } }
+
+  /* ===== 숲속 학교 (스테이지 선택) ===== */
+  .school-scroll { flex: 1; overflow-y: auto; touch-action: pan-y; padding: 4px 12px 12px; }
+  .school-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; }
+  .stage-card {
+    background: #fff; border: 4px solid #e6e2d2; border-radius: 20px;
+    padding: 10px 6px 12px; text-align: center; position: relative;
+    box-shadow: 0 4px 0 rgba(0,0,0,.12);
+  }
+  .stage-card:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.12); }
+  .stage-card .sc-no { font-size: 13px; font-weight: 900; color: #8a9a8d; }
+  .stage-card .sc-ic { font-size: 52px; line-height: 1.2; }
+  .stage-card .sc-t  { font-size: 14px; font-weight: 800; color: #4a3520; line-height: 1.3; margin-top: 2px; }
+  .stage-card.cleared { border-color: #6ec87a; background: #f2fbf3; }
+  .stage-card.cleared::after {
+    content: '✅'; position: absolute; top: -8px; right: -6px; font-size: 20px;
+  }
+  .stage-card.locked { background: #e9ece9; border-color: #d5dbd6; }
+  .stage-card.locked .sc-ic, .stage-card.locked .sc-t, .stage-card.locked .sc-no { opacity: .28; }
+  .stage-card.locked::after {
+    content: '🔒'; position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 30px;
+  }
+  .stage-card.next { border-color: #ffb84d; animation: ready 1.6s ease-in-out infinite; }
+  @keyframes ready { 50% { box-shadow: 0 4px 0 rgba(0,0,0,.12), 0 0 0 6px rgba(255,184,77,.35); } }
+
+  /* ===== 스테이지 놀이터 ===== */
+  #stageHost {
+    position: relative; flex: 1; margin: 0 10px 10px;
+    border-radius: 22px; overflow: hidden;
+    background: rgba(255,255,255,.28);
+    box-shadow: inset 0 0 0 4px rgba(255,255,255,.45);
+    touch-action: none;
+  }
+  /* 스프라이트 상자 크기(62px)는 자바스크립트의 SPRITE 값과 반드시 같아야 합니다.
+     한쪽만 바꾸면 그림과 실제 위치가 어긋납니다. */
+  .s-item {
+    position: absolute; left: 0; top: 0;
+    width: 62px; height: 62px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 48px; will-change: transform;
+    filter: drop-shadow(0 3px 2px rgba(0,0,0,.22));
+  }
+  .s-item.tappable { cursor: pointer; }
+  .s-item.gone { animation: gone .35s ease forwards; }
+  @keyframes gone { to { opacity: 0; } }
+  /* 통의 가로 폭은 자바스크립트가 화면 폭에 맞춰 직접 넣어줍니다 (좁은 폰에서 겹치지 않게) */
+  .s-bin {
+    position: absolute; left: 0; top: 0;
+    width: 116px; padding: 7px 0 9px;
+    border-radius: 16px 16px 12px 12px;
+    text-align: center; color: #fff; will-change: transform;
+  }
+  .s-bin .bi { font-size: 34px; line-height: 1.15; }
+  .s-bin .bn { font-size: 14px; font-weight: 900; }
+  .s-bin.hot { outline: 4px solid #fff; outline-offset: -2px; }
+  .b-plastic { background: #4a9ede; box-shadow: 0 4px 0 #35719f; }
+  .b-paper   { background: #e8b33c; box-shadow: 0 4px 0 #ad8121; }
+  .b-can     { background: #8d8f97; box-shadow: 0 4px 0 #63656c; }
+  .b-glass   { background: #59b8a6; box-shadow: 0 4px 0 #3d8375; }
+  .b-vinyl   { background: #b07fd0; box-shadow: 0 4px 0 #7d5896; }
+  .b-food    { background: #c47a4a; box-shadow: 0 4px 0 #8d5531; }
+  .b-etc     { background: #7b8a80; box-shadow: 0 4px 0 #57625b; }
+
+  .ground { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: rgba(120,90,55,.35); }
+  .belt {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 40px;
+    background: repeating-linear-gradient(90deg, #6b7280 0 18px, #4b5563 18px 36px);
+    box-shadow: inset 0 3px 6px rgba(0,0,0,.35);
+  }
+
+  /* 4번: 속도계 */
+  .speedo {
+    position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
+    width: 150px; height: 12px; border-radius: 999px;
+    background: rgba(255,255,255,.6); overflow: hidden;
+  }
+  .speedo > div { height: 100%; width: 0%; background: #6ec87a; transition: width .1s, background .1s; }
+
+  /* 6번: 좌우 2지선다 */
+  .choice-row { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; gap: 10px; padding: 0 10px; }
+  .choice {
+    flex: 1; border-radius: 18px; padding: 14px 6px;
+    color: #fff; font-size: 19px; font-weight: 900; text-align: center;
+  }
+  .choice .ci { font-size: 42px; display: block; }
+  .choice:active { transform: translateY(3px); }
+
+  /* 7번: 기울여 비우기 */
+  /* 컵 크기(96×120)는 자바스크립트의 CUP_W / CUP_H 값과 반드시 같아야 합니다. */
+  .cup {
+    position: absolute; left: 0; top: 0;
+    width: 96px; height: 120px;
+    border: 6px solid #fff; border-top: none;
+    border-radius: 10px 10px 26px 26px;
+    background: rgba(255,255,255,.35);
+    overflow: hidden; will-change: transform;
+    transform-origin: 50% 90%;
+    box-shadow: 0 5px 10px rgba(0,0,0,.2);
+  }
+  .cup .liquid {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(#ffb56b, #e0762f);
+    transition: height .1s linear;
+  }
+  .cup .face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 42px; }
+
+  /* 8번: 문질러 닦기 */
+  /* 통 크기(170)는 자바스크립트의 WASH 값과 반드시 같아야 합니다. */
+  .washbin {
+    position: absolute; left: 0; top: 0;
+    width: 170px; height: 170px; border-radius: 24px;
+    background: rgba(255,255,255,.55);
+    box-shadow: inset 0 0 0 6px rgba(255,255,255,.8), 0 6px 12px rgba(0,0,0,.18);
+    display: flex; align-items: center; justify-content: center; font-size: 82px;
+  }
+  .dirt {
+    position: absolute; width: 46px; height: 46px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #a3742f, #5c4116);
+    pointer-events: none; will-change: opacity, transform;
+  }
+
+  /* 10번: 약속 */
+  .promise {
+    background: #fff; border-radius: 20px; margin: 10px;
+    padding: 16px; font-size: 21px; font-weight: 900; color: #34432f;
+    line-height: 2.1; text-align: center;
+  }
+  .blank {
+    display: inline-block; min-width: 84px;
+    border-bottom: 4px dashed #b6c2b8; margin: 0 3px;
+    color: #3d7a4d;
+  }
+  .blank.filled { border-bottom-color: #6ec87a; background: #eef8ef; border-radius: 6px 6px 0 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 0 10px; }
+  .chip {
+    background: #ffb84d; color: #5b3a10; border-radius: 14px;
+    padding: 13px 18px; font-size: 21px; box-shadow: 0 4px 0 #d8912f;
+  }
+  .chip:active { transform: translateY(3px); box-shadow: 0 1px 0 #d8912f; }
+  .chip.used { visibility: hidden; }
+  .shout {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    background: #6ec87a; color: #12341b; border-radius: 20px;
+    padding: 15px 28px; font-size: 21px; box-shadow: 0 5px 0 #4e9c59;
+  }
+
+  /* ===== 복습 모드 (기존 4바구니 게임) ===== */
+  .progress-row { display: flex; gap: 5px; justify-content: center; padding: 0 12px 6px; }
+  .pip { width: 28px; height: 9px; border-radius: 999px; background: rgba(255,255,255,.5); }
+  .pip.done { background: #6ec87a; }
+  #trashStage { flex: 1; position: relative; }
+  #trash {
+    position: absolute;
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 12px 16px; background: rgba(255,255,255,.95);
+    border-radius: 22px; box-shadow: 0 6px 14px rgba(0,0,0,.22);
+    cursor: grab; touch-action: none; z-index: 30;
+  }
+  #trash.grabbing { cursor: grabbing; box-shadow: 0 14px 26px rgba(0,0,0,.3); }
+  #trash .emoji { font-size: 70px; line-height: 1; pointer-events: none; }
+  #trash .label { font-size: 18px; font-weight: 800; color: #4a3520; pointer-events: none; }
+  #trash.idle { animation: bob 1.8s ease-in-out infinite; }
+  @keyframes bob { 0%,100% { margin-top: 0; } 50% { margin-top: -10px; } }
+
+  /* 복습 모드는 통이 6개라 좁은 폰에서 한 줄에 넣으면 너무 작아집니다.
+     3개씩 두 줄로 놓아 아이콘을 크게 유지합니다. */
+  .baskets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px 8px 12px; }
+  .basket {
+    border-radius: 16px 16px 12px 12px; padding: 8px 2px 10px;
+    text-align: center; border: 4px solid transparent;
+    transition: transform .12s, border-color .12s; color: #fff;
+  }
+  .basket .bi { font-size: 34px; line-height: 1.1; }
+  .basket .bn { font-size: 14px; font-weight: 900; margin-top: 1px; }
+  .basket.hot { transform: scale(1.12) translateY(-6px); border-color: #fff; }
+  .basket.hint { animation: hintPulse .7s ease-in-out 3; }
+  @keyframes hintPulse { 50% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(255,255,255,.6); } }
+
+  /* ═══ 화면의 층 순서 (z-index) ═══
+     아래로 갈수록 앞(위)에 보입니다. 새 요소를 넣을 때 이 표를 지키세요.
+       0~100 … 마을 물건 (아래에 있는 물건일수록 앞)
+       200   … 우체통
+       250   … 끌고 있는 마을 물건
+       300   … 푸라와 말풍선
+       1000  … 팝업(상점·우체통·대시보드·설명·결과)  ← 위의 전부를 덮어야 함
+       2000  … 파티클(반짝임)                        ← 팝업 위에서도 보여야 함
+     ※ 팝업이 300보다 낮으면 푸라 말풍선이 팝업을 뚫고 나옵니다. */
+  .modal {
+    position: absolute; inset: 0; background: rgba(20,35,25,.62);
+    display: none; align-items: center; justify-content: center; padding: 14px; z-index: 1000;
+  }
+  .modal.on { display: flex; }
+  .sheet {
+    background: #fdfbf3; border-radius: 26px;
+    width: 100%; max-width: 560px; max-height: 92%;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: 0 14px 40px rgba(0,0,0,.35);
+  }
+  .sheet-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 14px 16px; background: #6ec87a; color: #12341b;
+  }
+  .sheet-head h2 { font-size: 21px; flex: 1; }
+  .sheet-body { padding: 16px; overflow-y: auto; touch-action: pan-y; }
+  .sheet-foot { padding: 12px 16px 16px; display: flex; gap: 8px; }
+  .sheet-foot .btn { flex: 1; font-size: 17px; padding: 14px 10px; }
+  .close-x {
+    background: rgba(255,255,255,.85); border-radius: 999px;
+    width: 38px; height: 38px; font-size: 19px; color: #35502f;
+  }
+
+  /* ===== 상점 ===== */
+  .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 12px; }
+  .shop-item { background: #fff; border: 3px solid #e6e2d2; border-radius: 18px; padding: 12px 8px; text-align: center; }
+  .shop-item .si { font-size: 50px; }
+  .shop-item .sn { font-size: 15px; font-weight: 800; color: #4a3520; margin: 4px 0 8px; }
+  .shop-item .owned { font-size: 12px; color: #8a9a8d; font-weight: 700; }
+  .buy {
+    width: 100%; background: #ffb84d; color: #5b3a10;
+    border-radius: 12px; padding: 9px; font-size: 15px; box-shadow: 0 3px 0 #d8912f;
+  }
+  .buy:active { transform: translateY(2px); box-shadow: 0 1px 0 #d8912f; }
+  .buy:disabled { background: #e4e4e4; color: #a0a0a0; box-shadow: 0 3px 0 #c9c9c9; }
+
+  /* ===== 우체통 ===== */
+  .letter {
+    background: #fff; border-radius: 16px; padding: 14px; margin-bottom: 10px;
+    border-left: 6px solid #e94b3c; display: flex; align-items: center; gap: 12px;
+  }
+  .letter.read { border-left-color: #cfd8d0; opacity: .65; }
+  .letter .lt { flex: 1; }
+  .letter .lf { font-size: 13px; color: #8a9a8d; font-weight: 800; }
+  .letter .lb { font-size: 17px; font-weight: 700; color: #34432f; margin-top: 3px; line-height: 1.4; }
+  .letter .lnew { background: #e94b3c; color: #fff; font-size: 11px; font-weight: 900; padding: 3px 8px; border-radius: 999px; }
+  .speak { background: #6ec87a; color: #12341b; border-radius: 12px; padding: 10px 12px; font-size: 18px; box-shadow: 0 3px 0 #4e9c59; }
+
+  /* ===== 대시보드 ===== */
+  .stat-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .stat { flex: 1; background: #fff; border-radius: 16px; padding: 12px 6px; text-align: center; border: 3px solid #e6e2d2; }
+  .stat .sv { font-size: 24px; font-weight: 900; color: #3d7a4d; }
+  .stat .sl { font-size: 12px; font-weight: 700; color: #8a9a8d; margin-top: 2px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .bar-row .bl { width: 80px; font-size: 13px; font-weight: 800; color: #4a3520; }
+  .bar-bg { flex: 1; height: 18px; background: #e9ece9; border-radius: 999px; overflow: hidden; }
+  .bar-fg { height: 100%; border-radius: 999px; transition: width .5s; }
+  .bar-row .bv { width: 40px; text-align: right; font-size: 12px; font-weight: 800; color: #8a9a8d; }
+  h3.sec { font-size: 15px; color: #5a6b5d; margin: 16px 0 8px; }
+  .mission {
+    display: flex; align-items: center; gap: 10px; background: #fff;
+    border-radius: 14px; padding: 12px; margin-bottom: 8px;
+    font-size: 15px; font-weight: 700; color: #34432f; border: 3px solid #e6e2d2;
+  }
+  .mission.done { background: #eef8ef; border-color: #b6e0bd; text-decoration: line-through; color: #8a9a8d; }
+  .mission .mc { font-size: 20px; }
+  textarea {
+    width: 100%; border: 3px solid #e6e2d2; border-radius: 14px; padding: 12px;
+    font-family: inherit; font-size: 16px; font-weight: 600; resize: none; outline: none;
+    touch-action: pan-y; -webkit-user-select: text; user-select: text;
+  }
+  textarea:focus { border-color: #6ec87a; }
+  .track { display: flex; flex-wrap: wrap; gap: 6px; }
+  .track div {
+    width: 38px; height: 38px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 900; background: #e9ece9; color: #a8b3aa;
+  }
+  .track div.ok { background: #6ec87a; color: #12341b; }
+
+  /* ===== 게임 설명 팝업 ===== */
+  .tut-icon { font-size: 84px; line-height: 1.1; animation: pop .45s cubic-bezier(.2,1.6,.4,1); }
+  .tut-title { font-size: 24px; font-weight: 900; color: #3d7a4d; margin: 6px 0 12px; }
+  .tut-text {
+    background: #fff; border-radius: 16px; padding: 16px;
+    font-size: 18px; font-weight: 700; color: #34432f; line-height: 1.55;
+  }
+  .dots { display: flex; gap: 7px; justify-content: center; margin-top: 16px; }
+  .dots div { width: 10px; height: 10px; border-radius: 999px; background: #dfe6e0; transition: width .2s, background .2s; }
+  .dots div.on { background: #6ec87a; width: 26px; }
+
+  /* ===== 결과 ===== */
+  .result-emoji { font-size: 68px; text-align: center; }
+  .result-title { font-size: 25px; font-weight: 900; text-align: center; color: #3d7a4d; margin: 4px 0 12px; }
+  .reward-row {
+    display: flex; justify-content: center; gap: 12px;
+    font-size: 21px; font-weight: 900; color: #4a3520;
+    background: #fff; border-radius: 16px; padding: 13px; margin-bottom: 6px;
+  }
+
+  /* ===== 파티클 ===== */
+  /* 파티클은 팝업보다도 앞에 있어야 합니다. 편지를 열었을 때 도토리가
+     우체통 팝업 위에서 터져야 아이 눈에 보이기 때문입니다. */
+  .particle { position: absolute; font-size: 24px; pointer-events: none; z-index: 2000; animation: fly .9s ease-out forwards; }
+  @keyframes fly { to { transform: translate(var(--dx), var(--dy)) scale(.3) rotate(var(--rot)); opacity: 0; } }
+
+  .hidden { display: none !important; }
+
+  @media (max-height: 640px) {
+    .pura { font-size: 44px; }
+    .bubble { font-size: 16px; padding: 9px 13px; }
+    #trash .emoji { font-size: 44px; }
+    .promise { font-size: 18px; line-height: 1.9; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= 홈 ================= -->
+  <section class="screen on" id="screen-home">
+    <div class="topbar">
+      <div class="coin">🌰 <span id="acornHome">0</span></div>
+      <div class="coin">💧 <span id="dewHome">0</span></div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="btnHelp" title="게임 설명 다시 보기">❓</button>
+      <button class="icon-btn" id="btnSound" title="소리 켜기/끄기">🔊</button>
+      <button class="icon-btn" id="btnDash" title="보호자·교사">👨‍👩‍👧</button>
+    </div>
+
+    <div id="village">
+
+      <!-- 나무 간판 타이틀 (그림 파일 없이 SVG로 그림) -->
+      <div id="signboard">
+        <svg viewBox="0 0 480 152" role="img" aria-label="쓸모한바퀴 — 숲속 마을 분리수거">
+          <title>쓸모한바퀴 — 숲속 마을 분리수거</title>
+          <defs>
+            <linearGradient id="sbWood" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#d9975a"/>
+              <stop offset=".45" stop-color="#bd7b3d"/>
+              <stop offset="1" stop-color="#96562a"/>
+            </linearGradient>
+            <linearGradient id="sbPanel" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff3d8"/>
+              <stop offset="1" stop-color="#f8dca7"/>
+            </linearGradient>
+            <linearGradient id="sbLeaf" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#86d891"/>
+              <stop offset="1" stop-color="#3f9c55"/>
+            </linearGradient>
+          </defs>
+
+          <!-- 기둥 -->
+          <rect x="88" y="94" width="15" height="58" rx="5" fill="#8a5426"/>
+          <rect x="377" y="94" width="15" height="58" rx="5" fill="#8a5426"/>
+
+          <!-- 잎사귀 (간판 뒤에서 삐죽) -->
+          <g fill="url(#sbLeaf)" stroke="#2f7a41" stroke-width="2.5" stroke-linejoin="round">
+            <path d="M74 44 C 52 20, 22 26, 14 46 C 38 66, 66 62, 74 44 Z"/>
+            <path d="M406 44 C 428 20, 458 26, 466 46 C 442 66, 414 62, 406 44 Z"/>
+          </g>
+
+          <!-- 판자 -->
+          <rect x="24" y="18" width="432" height="84" rx="18" fill="url(#sbWood)" stroke="#6b3f1b" stroke-width="5"/>
+          <g stroke="#8a5426" stroke-width="2" opacity=".4" stroke-linecap="round">
+            <path d="M44 30 h392"/><path d="M44 92 h392"/>
+          </g>
+
+          <!-- 글씨가 들어가는 안쪽 판 -->
+          <rect x="38" y="30" width="404" height="60" rx="12" fill="url(#sbPanel)" stroke="#6b3f1b" stroke-width="3"/>
+
+          <!-- 못 -->
+          <g fill="#6b3f1b" opacity=".55">
+            <circle cx="35" cy="27" r="3.2"/><circle cx="445" cy="27" r="3.2"/>
+            <circle cx="35" cy="93" r="3.2"/><circle cx="445" cy="93" r="3.2"/>
+          </g>
+
+          <!-- 재활용 바퀴 (이름의 '바퀴') -->
+          <g transform="translate(74 60)">
+            <circle r="15" fill="none" stroke="#3f9c55" stroke-width="4" stroke-dasharray="21 10" stroke-linecap="round"/>
+            <circle r="4" fill="#3f9c55"/>
+          </g>
+
+          <!-- 글씨 -->
+          <g font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" text-anchor="middle">
+            <text x="248" y="58" font-size="33" font-weight="900" fill="#2f6b3c"
+                  stroke="#fff8e7" stroke-width="4" paint-order="stroke">쓸모한바퀴</text>
+            <text x="248" y="81" font-size="15.5" font-weight="800" fill="#8a5426"
+                  letter-spacing="1.5">숲속 마을 분리수거</text>
+          </g>
+        </svg>
+      </div>
+
+      <button id="mailbox" title="숲속 우체통">📮<span class="badge hidden" id="mailBadge">0</span></button>
+      <div class="pura-wrap">
+        <div class="bubble" id="bubbleHome">안녕! 나는 푸라야 🤖</div>
+        <div class="pura" id="puraHome">🤖</div>
+      </div>
+    </div>
+
+    <div class="topbar" style="padding-bottom:16px">
+      <button class="icon-btn" id="btnShop" title="상점">🛒</button>
+      <button class="icon-btn hidden" id="btnReview" title="복습">🔁</button>
+      <div class="spacer"></div>
+      <button class="btn green" id="btnSchool">🎓 숲속 학교</button>
+    </div>
+  </section>
+
+  <!-- ================= 숲속 학교 (스테이지 선택) ================= -->
+  <section class="screen" id="screen-school">
+    <div class="topbar">
+      <button class="icon-btn" id="btnSchoolBack">🏠</button>
+      <div class="coin">🌰 <span id="acornSchool">0</span></div>
+      <div class="spacer"></div>
+      <div class="coin" id="playsLabel">오늘 10번</div>
+    </div>
+    <div class="school-scroll"><div class="school-grid" id="schoolGrid"></div></div>
+    <div class="pura-row">
+      <div class="pura" id="puraSchool">🤖</div>
+      <div class="bubble side" id="bubbleSchool">하나씩 차근차근 배워보자!</div>
+    </div>
+  </section>
+
+  <!-- ================= 스테이지 놀이터 ================= -->
+  <section class="screen" id="screen-stage">
+    <div class="topbar">
+      <button class="icon-btn" id="btnStageBack">🏫</button>
+      <div class="coin" id="hudGoal">0 / 6</div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="btnStageHint" title="힌트">💡</button>
+    </div>
+    <div class="pura-row">
+      <div class="pura" id="puraStage">🤖</div>
+      <div class="bubble side" id="bubbleStage">어디에 넣을까?</div>
+    </div>
+    <div id="stageHost"></div>
+  </section>
+
+  <!-- ================= 복습 모드 (4바구니 드래그) ================= -->
+  <section class="screen" id="screen-review">
+    <div class="topbar">
+      <button class="icon-btn" id="btnReviewBack">🏠</button>
+      <div class="coin">🌰 <span id="acornReview">0</span></div>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="btnHint" title="힌트">💡</button>
+    </div>
+    <div class="progress-row" id="progressRow"></div>
+    <div id="trashStage">
+      <div id="trash" class="idle"><div class="emoji">🥤</div><div class="label">페트병</div></div>
+    </div>
+    <div class="pura-row">
+      <div class="pura" id="puraReview">🤖</div>
+      <div class="bubble side" id="bubbleReview">어디에 넣을까?</div>
+    </div>
+    <div class="baskets" id="baskets"></div>
+  </section>
+
+  <!-- ================= 게임 설명 (처음 켰을 때) ================= -->
+  <div class="modal" id="modal-tutorial">
+    <div class="sheet" style="max-width:440px">
+      <div class="sheet-body" style="text-align:center">
+        <div class="tut-icon" id="tutIcon">🤖</div>
+        <div class="tut-title" id="tutTitle"></div>
+        <div class="tut-text" id="tutText"></div>
+        <div class="dots" id="tutDots"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn gray" id="btnTutSkip">건너뛰기</button>
+        <button class="btn green" id="btnTutNext" style="flex:2">다음 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 스테이지 소개 ================= -->
+  <div class="modal" id="modal-intro">
+    <div class="sheet" style="max-width:420px">
+      <div class="sheet-body" style="text-align:center">
+        <div style="font-size:60px" id="introIcon">🥤</div>
+        <div style="font-size:13px;font-weight:900;color:#8a9a8d" id="introNo">1단계</div>
+        <div style="font-size:23px;font-weight:900;color:#3d7a4d;margin:5px 0 12px" id="introLearn"></div>
+        <div style="background:#fff;border-radius:16px;padding:14px;font-size:17px;font-weight:700;color:#34432f;line-height:1.5" id="introHow"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn gray" id="btnIntroBack" style="flex:0 0 70px">🏫</button>
+        <button class="btn green" id="btnIntroGo" style="flex:2">시작!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 결과 ================= -->
+  <div class="modal" id="modal-result">
+    <div class="sheet" style="max-width:400px">
+      <div class="sheet-body">
+        <div class="result-emoji" id="resultEmoji">🎉</div>
+        <div class="result-title" id="resultTitle">참 잘했어요!</div>
+        <div class="reward-row">
+          <span>🌰 +<span id="rewardAcorn">0</span></span>
+          <span id="dewWrap">💧 +<span id="rewardDew">0</span></span>
+        </div>
+        <div style="text-align:center;font-size:15px;font-weight:700;color:#8a9a8d" id="resultSub"></div>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn gray" id="btnResultHome" style="flex:0 0 62px">🏠</button>
+        <button class="btn gray" id="btnResultAgain">🔁</button>
+        <button class="btn green" id="btnResultNext" style="flex:2">다음 ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 상점 ================= -->
+  <div class="modal" id="modal-shop">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>🛒 숲속 상점</h2>
+        <div class="coin" style="font-size:15px">🌰 <span id="acornShop">0</span></div>
+        <div class="coin" style="font-size:15px">💧 <span id="dewShop">0</span></div>
+        <button class="close-x" data-close>✕</button>
+      </div>
+      <div class="sheet-body"><div class="shop-grid" id="shopGrid"></div></div>
+    </div>
+  </div>
+
+  <!-- ================= 우체통 ================= -->
+  <div class="modal" id="modal-mail">
+    <div class="sheet">
+      <div class="sheet-head"><h2>📮 숲속 우체통</h2><button class="close-x" data-close>✕</button></div>
+      <div class="sheet-body" id="mailList"></div>
+    </div>
+  </div>
+
+  <!-- ================= 보호자/교사 대시보드 ================= -->
+  <div class="modal" id="modal-dash">
+    <div class="sheet">
+      <div class="sheet-head"><h2>👨‍👩‍👧 보호자 · 교사</h2><button class="close-x" data-close>✕</button></div>
+      <div class="sheet-body">
+        <h3 class="sec">참여 현황</h3>
+        <div class="stat-row">
+          <div class="stat"><div class="sv" id="stRounds">0</div><div class="sl">플레이 횟수</div></div>
+          <div class="stat"><div class="sv" id="stStages">0/10</div><div class="sl">배운 단계</div></div>
+          <div class="stat"><div class="sv" id="stAcc">0%</div><div class="sl">한 번에 맞춘 비율</div></div>
+        </div>
+
+        <h3 class="sec">배움 진행</h3>
+        <div class="track" id="stageTrack"></div>
+
+        <h3 class="sec">복습 모드 — 종류별 정답</h3>
+        <div id="catBars"></div>
+
+        <h3 class="sec">칭찬 메시지 보내기</h3>
+        <textarea id="msgInput" rows="3" placeholder="아이에게 보낼 응원의 말을 적어주세요.&#10;푸라가 우체통에서 읽어줍니다."></textarea>
+        <div style="height:10px"></div>
+        <button class="btn green" style="width:100%" id="btnSendMsg">💌 우체통으로 보내기</button>
+
+        <h3 class="sec">이번 주 환경 미션</h3>
+        <div id="missionList"></div>
+
+        <h3 class="sec">설정</h3>
+        <button class="btn gray" style="width:100%;font-size:16px" id="btnReset">기록 전체 지우기</button>
+        <div style="height:8px"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =========================================================================
+   쓸모한바퀴 — 숲속 마을 분리수거
+   전체가 이 파일 하나에 들어있습니다.
+
+   ┌─ 코드 지도 ────────────────────────────────────────────────┐
+   │  1. 게임 데이터   — 쓰레기 목록, 통, 상점, 10스테이지 목록  │
+   │  2. 저장/불러오기 — localStorage                            │
+   │  3. 소리와 효과   — 효과음, 푸라 음성(TTS), 파티클          │
+   │  4. 푸라          — 말풍선                                  │
+   │  5. 화면 전환 · 홈                                          │
+   │  6. 숲속 학교     — 스테이지 선택 · 잠금 해제               │
+   │  7. 스테이지 엔진 — 모든 미니게임이 공통으로 쓰는 뼈대      │
+   │  8. 스테이지 1~10 — 미니게임 본체 (여기가 제일 깁니다)      │
+   │  9. 복습 모드     — 6바구니 드래그 게임                     │
+   │ 10. 상점 / 우체통 / 대시보드                                │
+   │ 11. 버튼 연결 · 시작                                        │
+   └────────────────────────────────────────────────────────────┘
+   ========================================================================= */
+
+
+/* =========================================================================
+   1. 게임 데이터
+   ========================================================================= */
+
+// 재질 6종 + 일반쓰레기. cls는 위쪽 CSS의 색깔 이름과 연결됩니다.
+const BINS = {
+  plastic: { name: '플라스틱', icon: '♻️', cls: 'b-plastic', color: '#4a9ede' },
+  paper:   { name: '종이',     icon: '📚', cls: 'b-paper',   color: '#e8b33c' },
+  can:     { name: '캔',       icon: '🥫', cls: 'b-can',     color: '#8d8f97' },
+  glass:   { name: '유리',     icon: '🫙', cls: 'b-glass',   color: '#59b8a6' },
+  vinyl:   { name: '비닐',     icon: '🛍️', cls: 'b-vinyl',   color: '#b07fd0' },
+  food:    { name: '음식물',   icon: '🍽️', cls: 'b-food',    color: '#c47a4a' },
+  etc:     { name: '일반',     icon: '🗑️', cls: 'b-etc',     color: '#7b8a80' },
+};
+
+// 복습 모드에서 쓰는 6개 통의 순서
+const REVIEW_BINS = ['plastic','paper','can','glass','vinyl','food'];
+
+// 재질별 쓰레기. hint는 아이가 틀렸을 때 푸라가 말해주는 힌트입니다.
+const TRASH = [
+  { name: '페트병',        emoji: '🥤', type: 'plastic', hint: '눌러보면 말랑말랑해. 플라스틱이야!' },
+  { name: '요구르트병',    emoji: '🍼', type: 'plastic', hint: '가볍고 말랑한 플라스틱 병이야.' },
+  { name: '샴푸통',        emoji: '🧴', type: 'plastic', hint: '머리 감을 때 쓰는 플라스틱 통이야.' },
+  { name: '플라스틱 바구니', emoji: '🧺', type: 'plastic', hint: '단단한 플라스틱으로 만들었어.' },
+
+  { name: '신문지',        emoji: '📰', type: 'paper',   hint: '글자가 적힌 얇은 종이야.' },
+  { name: '종이상자',      emoji: '📦', type: 'paper',   hint: '택배 올 때 쓰는 종이 상자야.' },
+  { name: '공책',          emoji: '📓', type: 'paper',   hint: '학교에서 쓰는 종이로 만든 공책이야.' },
+  { name: '편지봉투',      emoji: '✉️', type: 'paper',   hint: '편지를 넣는 종이야.' },
+
+  // ⚠️ 이모지는 재질끼리 겹치면 안 됩니다. 같은 그림인데 답이 다르면 아이가 맞힐 방법이 없습니다.
+  //    (예전에 페트병과 음료수 캔이 둘 다 🥤였습니다. 캔은 전부 🥫로 통일했습니다.)
+  { name: '통조림 캔',     emoji: '🥫', type: 'can',     hint: '단단한 쇠 캔이야. 자석이 붙어!' },
+  { name: '음료수 캔',     emoji: '🥫', type: 'can',     hint: '차갑고 단단한 쇠로 만들었어.' },
+
+  { name: '유리병',        emoji: '🍾', type: 'glass',   hint: '투명하고 깨지기 쉬운 유리야.' },
+  { name: '잼병',          emoji: '🍯', type: 'glass',   hint: '유리로 만든 병이야. 조심조심!' },
+  { name: '유리컵',        emoji: '🥛', type: 'glass',   hint: '반짝반짝 투명한 유리컵이야.' },
+
+  { name: '비닐봉지',      emoji: '🛍️', type: 'vinyl',   hint: '얇고 바스락거리는 비닐이야.' },
+  { name: '과자봉지',      emoji: '🍬', type: 'vinyl',   hint: '과자가 들어있던 비닐 봉지야.' },
+  { name: '라면봉지',      emoji: '🍜', type: 'vinyl',   hint: '라면이 들어있던 비닐이야.' },
+
+  { name: '사과 껍질',     emoji: '🍎', type: 'food',    hint: '동물이 먹을 수 있으니까 음식물이야.' },
+  { name: '바나나 껍질',   emoji: '🍌', type: 'food',    hint: '동물이 먹을 수 있는 음식물이야.' },
+  { name: '수박 껍질',     emoji: '🍉', type: 'food',    hint: '먹다 남은 과일 껍질이야.' },
+  { name: '남은 밥',       emoji: '🍚', type: 'food',    hint: '먹고 남은 밥은 음식물이야.' },
+];
+
+// 상점 물건. cur이 'acorn'이면 도토리로, 'dew'면 이슬방울로 삽니다.
+const SHOP = [
+  { id: 'flower',   name: '꽃',       emoji: '🌷', cost: 12, cur: 'acorn' },
+  { id: 'lamp',     name: '버섯램프', emoji: '🍄', cost: 18, cur: 'acorn' },
+  { id: 'bench',    name: '벤치',     emoji: '🪑', cost: 24, cur: 'acorn' },
+  { id: 'tree',     name: '나무',     emoji: '🌳', cost: 30, cur: 'acorn' },
+  { id: 'fountain', name: '분수',     emoji: '⛲', cost: 40, cur: 'acorn' },
+  { id: 'rainbow',  name: '무지개',   emoji: '🌈', cost: 3,  cur: 'dew' },
+  { id: 'house',    name: '통나무집', emoji: '🏡', cost: 5,  cur: 'dew' },
+];
+
+/* 새로 산 물건이 처음 놓이는 자리 (마을 안에서의 위치, % 단위).
+   여기 놓인 다음에는 아이가 손가락으로 끌어서 마음대로 옮길 수 있습니다. */
+const SLOTS = [
+  {x:20,y:52},{x:38,y:44},{x:60,y:48},{x:80,y:56},
+  {x:14,y:72},{x:32,y:80},{x:52,y:70},{x:72,y:78},{x:88,y:68},
+  {x:26,y:62},{x:46,y:58},{x:66,y:64},{x:84,y:44},{x:10,y:60},
+  {x:40,y:88},{x:60,y:86},{x:76,y:88},{x:22,y:38},{x:50,y:36},{x:70,y:38},
+];
+
+const ANIMALS = ['🐰','🐿️','🦊','🦉','🐻','🦔','🐢','🦆','🐸','🦜'];
+
+const START_LETTERS = [
+  { from: '푸라', text: '숲속 마을에 온 걸 환영해! 숲속 학교에서 분리수거를 하나씩 배우면 마을이 점점 예뻐질 거야 🌱', read: false, reward: 5 },
+];
+
+const MISSIONS = [
+  '오늘 우리 집 페트병을 직접 분리수거 해보기',
+  '가족과 함께 종이상자를 접어서 버리기',
+  '우유팩을 물로 헹궈서 말려보기',
+  '학교에서 나온 쓰레기 3개 분리해보기',
+];
+
+/* 처음 켰을 때 나오는 게임 설명.
+   저학년은 글을 빨리 못 읽으므로 한 장에 한 가지만 담고, 푸라가 소리내어 읽어줍니다. */
+const TUTORIAL = [
+  { icon: '🤖', title: '안녕! 나는 푸라야',
+    text: '숲속 마을을 안내하는 로봇이야.\n나랑 같이 분리수거를 배워보자!' },
+  { icon: '🎓', title: '숲속 학교에서 배워요',
+    text: '10단계를 하나씩 배우면 다음 단계가 열려.\n틀려도 괜찮아! 내가 힌트를 줄게.' },
+  { icon: '🌰', title: '도토리를 모아요',
+    text: '분리수거를 잘하면 도토리와 이슬방울을 줄게!' },
+  { icon: '🌷', title: '마을을 꾸며요',
+    text: '상점에서 물건을 사서 마을에 놓아봐.\n손가락으로 끌면 옮길 수 있어!\n마을이 예뻐지면 동물 친구가 놀러 와.' },
+  { icon: '📮', title: '우체통을 열어봐',
+    text: '엄마 아빠 선생님이 보낸 편지를\n내가 읽어줄게!' },
+];
+
+const DAILY_LIMIT = 10;   // 하루 플레이 제한 (10스테이지를 하루에 끝낼 수 있는 선)
+const REVIEW_SIZE = 6;    // 복습 모드 한 판의 쓰레기 개수
+
+
+/* ---- 10스테이지 커리큘럼 ----
+   1~6번: 재질 6종  /  7~9번: 배출 습관  /  10번: 약속
+   스테이지를 빼고 싶으면 이 배열에서 한 줄만 지우면 됩니다.        */
+const STAGES = [
+  { n:1,  icon:'🥤', title:'떨어지는 병 받기',   learn:'페트병은 플라스틱 통에!',        how:'떨어지는 페트병을 통으로 받아줘! 통은 손가락으로 끌면 움직여.', play:stage1 },
+  { n:2,  icon:'📄', title:'날리는 종이 잡기',   learn:'종이는 종이 통에!',              how:'날아다니는 종이를 콕콕 눌러서 잡아줘!',                          play:stage2 },
+  { n:3,  icon:'🥫', title:'점프해서 줍기',      learn:'캔은 캔 통에!',                  how:'화면을 누르면 푸라가 점프해! 날아오는 캔을 주워줘.',              play:stage3 },
+  { n:4,  icon:'🫙', title:'살살 끌어 옮기기',   learn:'유리는 깨지니까 살살!',          how:'유리병을 아주 천천히 끌어서 유리 통까지 옮겨줘. 빠르면 놀라!',   play:stage4 },
+  { n:5,  icon:'🛍️', title:'잠자리채로 모으기',  learn:'비닐은 비닐 통에!',              how:'잠자리채를 끌어서 날아다니는 비닐을 모아줘!',                     play:stage5 },
+  { n:6,  icon:'🍽️', title:'좌우 2지선다',       learn:'동물이 먹을 수 있으면 음식물!',  how:'음식물이면 왼쪽, 아니면 오른쪽을 눌러줘!',                        play:stage6 },
+  { n:7,  icon:'🥛', title:'기울여 비우기',      learn:'남은 것은 비우고 버려요!',       how:'통을 좌우로 끌어서 기울이면 쏟아져! 남김없이 비워줘.',            play:stage7 },
+  { n:8,  icon:'🫧', title:'문질러 닦기',        learn:'물로 헹궈서 깨끗하게!',          how:'손가락으로 쓱쓱 문질러서 얼룩을 다 닦아줘!',                      play:stage8 },
+  { n:9,  icon:'🔀', title:'컨베이어 분류',      learn:'종류별로 섞지 않기!',            how:'컨베이어를 타고 오는 쓰레기를 알맞은 통으로 끌어줘!',             play:stage9 },
+  { n:10, icon:'🏅', title:'빈칸 채워 외치기',   learn:'우리의 약속을 완성해요!',        how:'알맞은 말을 골라 빈칸을 채우고, 다 같이 외치자!',                 play:stage10 },
+];
+
+
+/* =========================================================================
+   2. 저장 / 불러오기
+   ========================================================================= */
+
+const SAVE_KEY = 'ssm_save_v1';
+
+const DEFAULT_STATE = {
+  acorn: 0,
+  dew: 0,
+  cleared: [],                                   // 깬 스테이지 번호 [1,2,3...]
+  village: [],                                   // [{id, x, y}] — x, y는 마을 안 위치(%)
+  owned: {},                                     // {아이템id: 개수}
+  letters: START_LETTERS,
+  today: { date: '', plays: 0 },
+  stats: { rounds: 0, items: 0, firstTry: 0, cat: {} },
+  missions: [],
+  sound: true,
+  seenIntro: false,                              // 게임 설명을 봤는지 (처음 한 번만 자동으로 뜹니다)
+};
+
+let S = loadState();
+
+function loadState() {
+  const base = JSON.parse(JSON.stringify(DEFAULT_STATE));
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return base;
+    const saved = JSON.parse(raw);
+    // 저장된 값과 기본값을 합칩니다. (새 항목이 생겨도 깨지지 않게 하려는 것)
+    const merged = Object.assign(base, saved);
+    merged.stats = Object.assign(base.stats, saved.stats || {});
+    merged.stats.cat = Object.assign({}, (saved.stats || {}).cat || {});
+    if (!Array.isArray(merged.cleared)) merged.cleared = [];
+    merged.village = migrateVillage(merged.village);
+    return merged;
+  } catch (e) {
+    // 저장 파일이 깨졌어도 게임은 켜져야 합니다.
+    console.warn('저장 데이터를 읽지 못해 새로 시작합니다.', e);
+    return base;
+  }
+}
+
+/* 예전 저장 파일은 물건 위치를 {id, slot} 으로 갖고 있었습니다.
+   이제는 아이가 자유롭게 옮기므로 {id, x, y} 로 바꿔줍니다.
+   이걸 안 하면 이미 마을을 꾸며둔 아이의 물건이 전부 사라집니다. */
+function migrateVillage(v) {
+  if (!Array.isArray(v)) return [];
+  return v.map(function (item, i) {
+    if (!item || !item.id) return null;
+    if (typeof item.x === 'number' && typeof item.y === 'number') return item;
+    const slot = SLOTS[(typeof item.slot === 'number' ? item.slot : i) % SLOTS.length];
+    return { id: item.id, x: slot.x, y: slot.y };
+  }).filter(Boolean);
+}
+
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }
+  catch (e) { console.warn('저장 실패', e); }
+}
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+
+// 날짜가 바뀌었으면 오늘 플레이 횟수를 0으로 되돌립니다.
+function checkNewDay() {
+  const t = todayStr();
+  if (S.today.date !== t) { S.today = { date: t, plays: 0 }; save(); }
+}
+
+function playsLeft() { checkNewDay(); return DAILY_LIMIT - S.today.plays; }
+
+// 스테이지 n이 열려있는지. 1번은 항상 열려있고, 나머지는 앞 단계를 깨야 열립니다.
+function isUnlocked(n) { return n === 1 || S.cleared.indexOf(n - 1) >= 0; }
+function isCleared(n)  { return S.cleared.indexOf(n) >= 0; }
+// 복습 모드는 재질 6종(1~6번)을 다 배운 뒤에 열립니다.
+function reviewUnlocked() { return [1,2,3,4,5,6].every(isCleared); }
+
+
+/* =========================================================================
+   3. 소리와 효과
+   ========================================================================= */
+
+let audioCtx = null;
+
+// 브라우저는 사용자가 화면을 한 번 누르기 전에는 소리를 못 내게 막습니다.
+function initAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { return; }
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+// 음원 파일 없이 코드로 소리를 만듭니다. freqs는 음 높이 목록입니다.
+function beep(freqs, dur, type, vol) {
+  if (!S.sound || !audioCtx) return;
+  dur = dur || 0.12;
+  freqs.forEach(function (f, i) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.value = f;
+    const t0 = audioCtx.currentTime + i * dur;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.22, t0 + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  });
+}
+
+const sfx = {
+  correct: function () { beep([523, 659, 784], 0.13); },            // 딩동댕
+  wrong:   function () { beep([330, 262], 0.16, 'triangle'); },     // 부드러운 "아쉬워" 소리 (혼내는 소리가 아닙니다)
+  coin:    function () { beep([784, 1047], 0.08); },
+  pick:    function () { beep([440], 0.05); },
+  jump:    function () { beep([392, 587], 0.06); },
+  pour:    function () { beep([220], 0.08, 'sawtooth', 0.08); },
+  scrub:   function () { beep([180], 0.04, 'square', 0.05); },
+  finish:  function () { beep([523, 659, 784, 1047], 0.15); },
+};
+
+// 푸라의 목소리 (브라우저 내장 TTS)
+function speak(text) {
+  if (!S.sound || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ko-KR'; u.rate = 0.95; u.pitch = 1.25;   // 로봇 푸라답게 조금 높은 목소리
+    speechSynthesis.speak(u);
+  } catch (e) { /* TTS가 없는 기기여도 게임은 그대로 됩니다 */ }
+}
+
+// 파티클: 화면의 (x, y) 위치에서 이모지가 사방으로 퍼집니다.
+function burst(x, y, emojis, count) {
+  count = count || 10;
+  const app = document.getElementById('app');
+  const box = app.getBoundingClientRect();
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+    p.style.left = (x - box.left) + 'px';
+    p.style.top = (y - box.top) + 'px';
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+    const dist = 55 + Math.random() * 70;
+    p.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+    p.style.setProperty('--dy', (Math.sin(angle) * dist - 40) + 'px');
+    p.style.setProperty('--rot', (Math.random() * 720 - 360) + 'deg');
+    app.appendChild(p);
+    setTimeout(function () { p.remove(); }, 950);
+  }
+}
+
+// 스테이지 안의 (x, y) 좌표에서 파티클을 터뜨립니다.
+function burstIn(host, x, y, emojis, count) {
+  const r = host.getBoundingClientRect();
+  burst(r.left + x, r.top + y, emojis, count);
+}
+
+
+/* =========================================================================
+   4. 푸라 (가이드 캐릭터)
+   ========================================================================= */
+
+// 푸라가 말합니다. where는 'home' | 'school' | 'stage' | 'review'
+function pura(where, text, opts) {
+  opts = opts || {};
+  const cap = where.charAt(0).toUpperCase() + where.slice(1);
+  const bubble = document.getElementById('bubble' + cap);
+  const face   = document.getElementById('pura' + cap);
+  if (!bubble) return;
+
+  bubble.textContent = text;
+  if (opts.voice) speak(text);
+  if (opts.jump) {
+    face.classList.remove('jump');
+    void face.offsetWidth;          // 애니메이션을 다시 재생시키는 방법
+    face.classList.add('jump');
+  }
+}
+
+// 스테이지 화면의 푸라 (제일 자주 쓰므로 짧은 이름으로)
+function spura(text, opts) { pura('stage', text, opts); }
+
+
+/* =========================================================================
+   5. 화면 전환 · 홈
+   ========================================================================= */
+
+function show(name) {
+  document.querySelectorAll('.screen').forEach(function (s) { s.classList.remove('on'); });
+  document.getElementById('screen-' + name).classList.add('on');
+}
+function openModal(id) { document.getElementById('modal-' + id).classList.add('on'); }
+function closeModal(id) { document.getElementById('modal-' + id).classList.remove('on'); }
+
+function renderCoins() {
+  ['acornHome','acornSchool','acornReview','acornShop'].forEach(function (id) {
+    const el = document.getElementById(id); if (el) el.textContent = S.acorn;
+  });
+  ['dewHome','dewShop'].forEach(function (id) {
+    const el = document.getElementById(id); if (el) el.textContent = S.dew;
+  });
+}
+
+// 아래쪽에 있을수록 크게 보입니다 = 멀고 가까운 느낌
+function itemSize(y) { return (42 + (y / 100) * 28) + 'px'; }
+
+// 마을에 아이템과 동물들을 그립니다.
+function renderVillage() {
+  const v = document.getElementById('village');
+  v.querySelectorAll('.village-item').forEach(function (el) { el.remove(); });
+
+  S.village.forEach(function (item) {
+    const def = SHOP.find(function (s) { return s.id === item.id; });
+    if (!def) return;
+    const el = document.createElement('div');
+    el.className = 'village-item';
+    el.textContent = def.emoji;
+    el.style.left = item.x + '%';
+    el.style.top = item.y + '%';
+    el.style.fontSize = itemSize(item.y);
+    el.style.zIndex = Math.round(item.y);          // 아래에 있는 물건이 앞으로
+    makeDraggable(el, item);
+    v.appendChild(el);
+  });
+
+  // 꾸미기 아이템 2개마다 동물 주민이 1마리 찾아옵니다. (동물은 옮길 수 없어요)
+  const animalCount = Math.min(Math.floor(S.village.length / 2), ANIMALS.length);
+  for (let i = 0; i < animalCount; i++) {
+    const slot = SLOTS[(i * 3 + 2) % SLOTS.length];
+    const el = document.createElement('div');
+    el.className = 'village-item animal';
+    el.textContent = ANIMALS[i];
+    el.style.left = (slot.x + 6) + '%';
+    el.style.top = (slot.y + 4) + '%';
+    el.style.fontSize = '36px';
+    el.style.zIndex = Math.round(slot.y + 4);
+    el.style.animationDelay = (i * 0.4) + 's';
+    v.appendChild(el);
+  }
+}
+
+/* ---- 마을 물건 옮기기 (아이가 직접 배치) ----
+   위치는 픽셀이 아니라 % 로 저장합니다. 그래야 폰·태블릿·PC 처럼
+   화면 크기가 달라져도 물건이 같은 자리에 있습니다. */
+let dragVillageItem = null;
+
+function makeDraggable(el, item) {
+  el.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    dragVillageItem = item;
+    el.setPointerCapture(e.pointerId);   // 손가락이 빨리 움직여도 놓치지 않게 붙잡습니다
+    el.classList.add('dragging');
+    el.style.zIndex = 250;               // 끄는 동안엔 제일 앞에
+    initAudio();
+    sfx.pick();
+  });
+
+  el.addEventListener('pointermove', function (e) {
+    if (dragVillageItem !== item) return;
+    const r = document.getElementById('village').getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    // 화면 밖으로 나가지 않게 가장자리를 조금 남겨둡니다
+    item.x = clamp(((e.clientX - r.left) / r.width) * 100, 5, 95);
+    item.y = clamp(((e.clientY - r.top) / r.height) * 100, 14, 97);
+    el.style.left = item.x + '%';
+    el.style.top = item.y + '%';
+    el.style.fontSize = itemSize(item.y);
+  });
+
+  function drop() {
+    if (dragVillageItem !== item) return;
+    dragVillageItem = null;
+    el.classList.remove('dragging');
+    el.style.zIndex = Math.round(item.y);
+    save();                              // 옮긴 자리를 바로 저장합니다
+    sfx.coin();
+  }
+  el.addEventListener('pointerup', drop);
+  el.addEventListener('pointercancel', drop);
+}
+
+function renderMailBadge() {
+  const n = S.letters.filter(function (l) { return !l.read; }).length;
+  const b = document.getElementById('mailBadge');
+  b.textContent = n;
+  b.classList.toggle('hidden', n === 0);
+}
+
+function renderHome() {
+  renderCoins();
+  renderVillage();
+  renderMailBadge();
+  document.getElementById('btnReview').classList.toggle('hidden', !reviewUnlocked());
+
+  const done = S.cleared.length;
+  if (S.village.length > 0) {
+    // 물건이 있으면 옮길 수 있다는 걸 알려줍니다. 아이는 설명서를 읽지 않습니다.
+    const animals = Math.floor(S.village.length / 2);
+    pura('home', animals > 0
+      ? '마을에 친구가 ' + animals + '마리 놀러 왔어! 물건을 끌면 옮길 수 있어 ✋'
+      : '물건을 손가락으로 끌면 마음대로 옮길 수 있어! ✋');
+  }
+  else if (done === 0)            pura('home', '숲속 학교에서 분리수거를 배워보자! 🎓');
+  else if (done >= STAGES.length) pura('home', '10단계를 다 배웠어! 이제 진짜 분리수거 박사야 🏅');
+  else                            pura('home', done + '단계까지 배웠어! 도토리로 마을을 꾸며봐 🌰');
+}
+
+
+/* ---- 게임 설명 팝업 ---- */
+
+let tutI = 0;
+
+function openTutorial() {
+  tutI = 0;
+  renderTut();
+  openModal('tutorial');
+}
+
+function renderTut() {
+  const t = TUTORIAL[tutI];
+  const last = tutI === TUTORIAL.length - 1;
+
+  document.getElementById('tutIcon').textContent = t.icon;
+  document.getElementById('tutTitle').textContent = t.title;
+  // \n 을 진짜 줄바꿈으로 보여주려고 textContent 대신 <br> 로 바꿔 넣습니다
+  document.getElementById('tutText').innerHTML = escapeHtml(t.text).split('\n').join('<br>');
+
+  // 몇 번째 장인지 보여주는 점
+  const dots = document.getElementById('tutDots');
+  dots.innerHTML = '';
+  TUTORIAL.forEach(function (_, i) {
+    const d = document.createElement('div');
+    if (i === tutI) d.className = 'on';
+    dots.appendChild(d);
+  });
+
+  document.getElementById('btnTutNext').textContent = last ? '시작!' : '다음 ▶';
+  // 마지막 장에서는 건너뛸 게 없으므로 숨깁니다
+  document.getElementById('btnTutSkip').classList.toggle('hidden', last);
+
+  // 아이콘이 톡 튀어나오는 애니메이션을 다시 재생
+  const ic = document.getElementById('tutIcon');
+  ic.style.animation = 'none'; void ic.offsetWidth; ic.style.animation = '';
+
+  speak(t.title + '. ' + t.text.split('\n').join(' '));
+}
+
+function closeTutorial() {
+  closeModal('tutorial');
+  if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+  if (!S.seenIntro) { S.seenIntro = true; save(); }   // 다음부터는 자동으로 안 뜹니다
+  renderHome();
+}
+
+
+/* =========================================================================
+   6. 숲속 학교 (스테이지 선택)
+   ========================================================================= */
+
+function renderSchool() {
+  renderCoins();
+  const left = playsLeft();
+  document.getElementById('playsLabel').textContent = left > 0 ? '오늘 ' + left + '번' : '오늘 끝! 😴';
+
+  const grid = document.getElementById('schoolGrid');
+  grid.innerHTML = '';
+
+  // 다음에 해야 할 스테이지 (아직 안 깬 것 중 제일 앞)
+  let nextN = 0;
+  for (let i = 0; i < STAGES.length; i++) {
+    if (isUnlocked(STAGES[i].n) && !isCleared(STAGES[i].n)) { nextN = STAGES[i].n; break; }
+  }
+
+  STAGES.forEach(function (st) {
+    const unlocked = isUnlocked(st.n);
+    const cleared  = isCleared(st.n);
+    const card = document.createElement('button');
+    card.className = 'stage-card' +
+      (!unlocked ? ' locked' : '') +
+      (cleared ? ' cleared' : '') +
+      (st.n === nextN ? ' next' : '');
+    card.innerHTML =
+      '<div class="sc-no">' + st.n + '단계</div>' +
+      '<div class="sc-ic">' + st.icon + '</div>' +
+      '<div class="sc-t">' + st.title + '</div>';
+    card.addEventListener('click', function () {
+      initAudio();
+      if (!unlocked) {
+        sfx.wrong();
+        pura('school', '앞 단계를 먼저 배워야 열려! 🔒', { voice: true });
+        return;
+      }
+      openIntro(st.n);
+    });
+    grid.appendChild(card);
+  });
+
+  if (left <= 0) pura('school', '오늘은 여기까지! 내일 또 배우자 🌙');
+  else if (nextN) pura('school', nextN + '단계를 배울 차례야!');
+  else pura('school', '다 배웠어! 아무거나 다시 해봐도 좋아 🏅');
+}
+
+
+/* =========================================================================
+   7. 스테이지 엔진 — 모든 미니게임이 공통으로 쓰는 뼈대
+   ========================================================================= */
+
+let curStage = 0;        // 지금 하는 스테이지 번호
+let rafId = null;        // 애니메이션 루프 번호
+let cleanups = [];       // 스테이지를 끝낼 때 정리할 일들
+let doneCalled = false;  // 결과 화면이 두 번 뜨는 걸 막습니다
+let stageHint = '';      // 💡 버튼을 눌렀을 때 할 말
+
+// 스테이지를 끝낼 때 정리할 일을 등록합니다.
+function onClean(fn) { cleanups.push(fn); }
+
+// 놀이터를 완전히 비웁니다. (루프 정지 + 리스너 제거 + 화면 비우기)
+function clearStage() {
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = null;
+  cleanups.forEach(function (f) { try { f(); } catch (e) {} });
+  cleanups = [];
+  document.getElementById('stageHost').innerHTML = '';
+}
+
+/* 애니메이션 루프. fn(dt)가 매 프레임 호출됩니다. dt는 지난 시간(초).
+   alive 플래그가 없으면, 게임이 끝난 뒤에도 루프가 되살아나는 버그가 생깁니다. */
+function loop(fn) {
+  let last = performance.now();
+  let alive = true;
+  onClean(function () { alive = false; });
+  function step(t) {
+    if (!alive) return;
+    let dt = (t - last) / 1000;
+    if (dt > 0.05) dt = 0.05;      // 탭을 잠시 떠났다 오면 dt가 커집니다. 한 프레임 상한을 둡니다.
+    last = t;
+    fn(dt);
+    if (!alive) return;
+    rafId = requestAnimationFrame(step);
+  }
+  rafId = requestAnimationFrame(step);
+}
+
+// 위쪽 목표 표시 (예: "🥤 3 / 6")
+function hud(cur, max, icon) {
+  document.getElementById('hudGoal').textContent = (icon || '') + ' ' + cur + ' / ' + max;
+}
+
+// 스테이지 안에 이모지 스프라이트를 만듭니다.
+function sprite(host, emoji, cls) {
+  const d = document.createElement('div');
+  d.className = 's-item ' + (cls || '');
+  d.textContent = emoji;
+  host.appendChild(d);
+  return d;
+}
+
+/* 아이콘 크기 상수. CSS의 .s-item / .cup / .washbin 크기와 반드시 같아야 합니다.
+   여기만 바꾸고 CSS를 안 바꾸면, 그림과 실제로 잡히는 자리가 어긋납니다. */
+const SPRITE = 62;                  // 쓰레기 그림 한 칸 크기
+const HALF = SPRITE / 2;            // 가운데까지의 거리
+const GRAB = HALF + 12;             // 손가락이 닿았다고 쳐주는 범위 (저학년이라 넉넉하게)
+const BIN_W = 116;                  // 통 기본 가로 폭
+const CUP_W = 96, CUP_H = 120;      // 7단계 컵
+const WASH = 170;                   // 8단계 통
+
+// 스프라이트를 (x, y)에 놓습니다. x, y는 스프라이트의 '가운데'입니다.
+function put(el, x, y) { el.style.transform = 'translate(' + (x - HALF) + 'px,' + (y - HALF) + 'px)'; }
+
+// 통을 만듭니다. w를 주면 그 폭으로, 안 주면 기본 폭으로 만듭니다.
+function bin(host, type, x, y, w) {
+  w = w || BIN_W;
+  const b = BINS[type];
+  const d = document.createElement('div');
+  d.className = 's-bin ' + b.cls;
+  d.dataset.type = type;
+  d.innerHTML = '<div class="bi">' + b.icon + '</div><div class="bn">' + b.name + '</div>';
+  host.appendChild(d);
+  d.style.width = w + 'px';
+  d._w = w; d._x = x; d._y = y;
+  d.style.transform = 'translate(' + (x - w / 2) + 'px,' + y + 'px)';
+  return d;
+}
+// 통을 x 위치로 옮깁니다.
+function moveBin(d, x, y) {
+  d._x = x;
+  d.style.transform = 'translate(' + (x - d._w / 2) + 'px,' + y + 'px)';
+}
+
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+// 재질별 쓰레기 목록
+function trashOf(type) { return TRASH.filter(function (t) { return t.type === type; }); }
+
+// 포인터 좌표를 놀이터 안의 좌표로 바꿉니다.
+function local(host, e) {
+  const r = host.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+/* ---- 스테이지 소개 → 시작 → 결과 ---- */
+
+let introN = 0;
+
+function openIntro(n) {
+  if (playsLeft() <= 0) {
+    sfx.wrong();
+    pura('school', '오늘은 여기까지! 내일 또 배우자 🌙', { voice: true });
+    return;
+  }
+  introN = n;
+  const st = STAGES[n - 1];
+  document.getElementById('introIcon').textContent = st.icon;
+  document.getElementById('introNo').textContent = n + '단계';
+  document.getElementById('introLearn').textContent = st.learn;
+  document.getElementById('introHow').textContent = st.how;
+  openModal('intro');
+  speak(st.learn + ' ' + st.how);
+}
+
+function startStage(n) {
+  curStage = n;
+  doneCalled = false;
+  const st = STAGES[n - 1];
+  clearStage();
+  show('stage');
+  stageHint = st.learn;
+  spura(st.learn);
+  // 놀이터의 크기는 화면에 나온 뒤에야 정해집니다. 한 프레임 기다렸다 시작합니다.
+  requestAnimationFrame(function () {
+    const host = document.getElementById('stageHost');
+    st.play(host, function () { finishStage(n); });
+  });
+}
+
+function finishStage(n) {
+  if (doneCalled) return;      // 두 번 불려도 한 번만 처리합니다
+  doneCalled = true;
+  clearStage();
+
+  const first = !isCleared(n);
+  const acorn = first ? 10 : 5;
+  const dew   = first ? 1 : 0;
+
+  S.acorn += acorn;
+  S.dew += dew;
+  S.today.plays++;
+  S.stats.rounds++;
+  if (first) S.cleared.push(n);
+  save();
+
+  sfx.finish();
+  const app = document.getElementById('app').getBoundingClientRect();
+  burst(app.left + app.width / 2, app.top + app.height / 3, ['🎉','✨','🌰','💧','🍃'], 18);
+
+  const st = STAGES[n - 1];
+  const allDone = S.cleared.length >= STAGES.length;
+  const hasNext = n < STAGES.length;
+
+  document.getElementById('resultEmoji').textContent = allDone ? '🏅' : '🎉';
+  document.getElementById('resultTitle').textContent = allDone ? '10단계 완주!' : (first ? st.learn : '또 잘했어요!');
+  document.getElementById('rewardAcorn').textContent = acorn;
+  document.getElementById('rewardDew').textContent = dew;
+  document.getElementById('dewWrap').classList.toggle('hidden', dew === 0);
+
+  const left = playsLeft();
+  document.getElementById('resultSub').textContent =
+    left > 0 ? '오늘 ' + left + '번 더 할 수 있어요' : '오늘은 끝! 내일 또 만나요 🌙';
+
+  const nextBtn = document.getElementById('btnResultNext');
+  nextBtn.classList.toggle('hidden', !hasNext);
+  nextBtn.disabled = left <= 0;
+  nextBtn.textContent = (n + 1) + '단계 ▶';
+  document.getElementById('btnResultAgain').disabled = left <= 0;
+
+  openModal('result');
+  speak(allDone ? '10단계를 다 배웠어! 넌 이제 분리수거 박사야!' : (st.learn + ' 참 잘했어!'));
+
+  if (reviewUnlocked() && S.cleared.length === 6) {
+    setTimeout(function () { speak('재질 여섯 가지를 다 배웠어! 마을에서 복습 놀이가 열렸어.'); }, 2600);
+  }
+}
+
+
+/* =========================================================================
+   8. 스테이지 1~10 — 미니게임 본체
+   각 함수는 (host, done)을 받습니다.
+     host = 놀이터 div,  done() = 목표를 다 채웠을 때 부르는 함수
+   ========================================================================= */
+
+/* ---- 1단계: 떨어지는 병 받기 (페트병 → 플라스틱) ------------------------ */
+function stage1(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 6, BIN_Y = H - 76;
+  // 통이 화면보다 넓으면 안 되니 폭을 화면에 맞춰 줄입니다
+  const BW = Math.min(BIN_W, W - 30);
+  let got = 0, binX = W / 2, items = [], spawnT = 0.6;
+
+  hud(0, GOAL, '🥤');
+  stageHint = '말랑말랑한 플라스틱만 받아줘!';
+
+  const b = bin(host, 'plastic', binX, BIN_Y, BW);
+
+  const GOOD = trashOf('plastic');
+  const BAD  = trashOf('paper').concat(trashOf('food'));
+
+  function move(e) {
+    binX = clamp(local(host, e).x, BW / 2, W - BW / 2);
+    moveBin(b, binX, BIN_Y);
+  }
+  host.addEventListener('pointerdown', move);
+  host.addEventListener('pointermove', move);
+
+  function spawn() {
+    const good = Math.random() < 0.72;
+    const t = good ? pick(GOOD) : pick(BAD);
+    const el = sprite(host, t.emoji);
+    const it = { el: el, x: rnd(HALF + 8, W - HALF - 8), y: -30, vy: rnd(115, 165), good: good, t: t };
+    put(el, it.x, it.y);
+    items.push(it);
+  }
+
+  loop(function (dt) {
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = rnd(0.75, 1.2); spawn(); }
+
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.y += it.vy * dt;
+      put(it.el, it.x, it.y);
+
+      const caught = it.y > BIN_Y - 16 && it.y < BIN_Y + 50 && Math.abs(it.x - binX) < BW / 2 + 6;
+      if (caught) {
+        it.el.remove(); items.splice(i, 1);
+        if (it.good) {
+          got++; hud(got, GOAL, '🥤');
+          sfx.correct(); burstIn(host, it.x, BIN_Y, ['✨','💙'], 6);
+          spura('좋아! ' + it.t.name + '은 플라스틱이야 🎉', { jump: true });
+          if (got >= GOAL) { done(); return; }
+        } else {
+          sfx.wrong();
+          spura('앗! ' + it.t.name + '은 플라스틱이 아니야. ' + it.t.hint);
+        }
+      } else if (it.y > H + 40) {
+        it.el.remove(); items.splice(i, 1);   // 놓쳐도 벌은 없습니다
+      }
+    }
+  });
+}
+
+/* ---- 2단계: 날리는 종이 콕 잡기 (종이) ---------------------------------- */
+function stage2(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 6;
+  let got = 0, items = [];
+
+  hud(0, GOAL, '📄');
+  stageHint = '얇고 글자가 있는 종이만 콕 눌러줘!';
+  bin(host, 'paper', W / 2, H - 70, Math.min(BIN_W, W - 30));
+
+  const PAPER = trashOf('paper');
+  const OTHER = trashOf('plastic').concat(trashOf('can'));
+
+  function spawn(forcePaper) {
+    const paper = forcePaper || Math.random() < 0.65;
+    const t = paper ? pick(PAPER) : pick(OTHER);
+    const el = sprite(host, t.emoji, 'tappable');
+    const it = {
+      el: el, t: t, paper: paper,
+      x: rnd(HALF + 6, W - HALF - 6), y: rnd(HALF + 6, H - 125),
+      vx: rnd(-55, 55) || 30, vy: rnd(-40, 40) || 25,
+    };
+    put(el, it.x, it.y);
+    el.addEventListener('pointerdown', function () { tap(it); });
+    items.push(it);
+  }
+
+  function tap(it) {
+    if (it.dead) return;
+    if (it.paper) {
+      it.dead = true;
+      it.el.remove();
+      items.splice(items.indexOf(it), 1);
+      got++; hud(got, GOAL, '📄');
+      sfx.correct(); burstIn(host, it.x, it.y, ['✨','💛'], 6);
+      spura(it.t.name + ' 잡았다! 종이 통으로! 🎉', { jump: true });
+      if (got >= GOAL) { done(); return; }
+      spawn(true);
+    } else {
+      sfx.wrong();
+      spura('그건 종이가 아니야! ' + it.t.hint);
+    }
+  }
+
+  for (let i = 0; i < 4; i++) spawn(true);
+  for (let i = 0; i < 3; i++) spawn(false);
+
+  loop(function (dt) {
+    items.forEach(function (it) {
+      it.x += it.vx * dt; it.y += it.vy * dt;
+      // 벽에 닿으면 튕깁니다
+      if (it.x < HALF) { it.x = HALF; it.vx = Math.abs(it.vx); }
+      if (it.x > W - HALF) { it.x = W - HALF; it.vx = -Math.abs(it.vx); }
+      if (it.y < HALF) { it.y = HALF; it.vy = Math.abs(it.vy); }
+      if (it.y > H - 110) { it.y = H - 110; it.vy = -Math.abs(it.vy); }
+      put(it.el, it.x, it.y);
+    });
+  });
+}
+
+/* ---- 3단계: 점프해서 줍기 (캔) ------------------------------------------ */
+function stage3(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 5;
+  const GROUND = H - 52;          // 푸라가 서 있는 바닥 높이
+  const GRAV = 1500, JUMP = -640; // 점프 높이 = 640² / (2×1500) ≈ 136px
+  let got = 0, cans = [], spawnT = 0.5;
+  let cy = GROUND, vy = 0, onGround = true;
+  const cx = W / 2;
+
+  hud(0, GOAL, '🥫');
+  stageHint = '화면을 누르면 점프해! 캔이 올 때 눌러줘.';
+
+  const ground = document.createElement('div');
+  ground.className = 'ground';
+  host.appendChild(ground);
+  bin(host, 'can', Math.min(70, W / 2 - 20), H - 108, Math.min(BIN_W, W - 30));
+
+  const char = sprite(host, '🤖');
+  char.style.fontSize = '54px';
+  put(char, cx, cy);
+
+  function jump() {
+    if (!onGround) return;
+    vy = JUMP; onGround = false; sfx.jump();
+  }
+  host.addEventListener('pointerdown', jump);
+
+  const CANS = trashOf('can');
+  function spawn() {
+    const t = pick(CANS);
+    const el = sprite(host, t.emoji);
+    const it = { el: el, t: t, x: W + 30, y: GROUND - rnd(45, 125), vx: -rnd(100, 135) };
+    put(el, it.x, it.y);
+    cans.push(it);
+  }
+
+  loop(function (dt) {
+    // 푸라 점프
+    if (!onGround) {
+      vy += GRAV * dt;
+      cy += vy * dt;
+      if (cy >= GROUND) { cy = GROUND; vy = 0; onGround = true; }
+    }
+    put(char, cx, cy);
+
+    spawnT -= dt;
+    if (spawnT <= 0) { spawnT = rnd(1.3, 2.0); spawn(); }
+
+    for (let i = cans.length - 1; i >= 0; i--) {
+      const it = cans[i];
+      it.x += it.vx * dt;
+      put(it.el, it.x, it.y);
+
+      if (Math.abs(it.x - cx) < GRAB && Math.abs(it.y - cy) < GRAB) {
+        it.el.remove(); cans.splice(i, 1);
+        got++; hud(got, GOAL, '🥫');
+        sfx.correct(); burstIn(host, it.x, it.y, ['✨','🥫'], 6);
+        spura('잡았다! ' + it.t.name + '은 캔 통에! 🎉');
+        if (got >= GOAL) { done(); return; }
+      } else if (it.x < -40) {
+        it.el.remove(); cans.splice(i, 1);   // 놓쳐도 벌은 없습니다
+      }
+    }
+  });
+}
+
+/* ---- 4단계: 살살 끌어 옮기기 (유리) ------------------------------------- */
+function stage4(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 4;
+  const LIMIT = 1.1;              // 이 속도(px/밀리초)를 넘으면 "너무 빨라!"
+  const START = { x: HALF + 12, y: H / 2 };
+  let got = 0, dragging = false, lastP = null;
+
+  hud(0, GOAL, '🫙');
+  stageHint = '유리는 깨지기 쉬워. 아주 천천히 끌어줘!';
+
+  const gBW = Math.min(BIN_W, W - 30);
+  const target = bin(host, 'glass', W - gBW / 2 - 6, H / 2 - 30, gBW);
+  const speedo = document.createElement('div');
+  speedo.className = 'speedo';
+  speedo.innerHTML = '<div></div>';
+  host.appendChild(speedo);
+  const speedBar = speedo.firstChild;
+
+  let cur = pick(trashOf('glass'));
+  const el = sprite(host, cur.emoji);
+  el.style.fontSize = '56px';
+  let x = START.x, y = START.y;
+  put(el, x, y);
+
+  function reset(msg) {
+    dragging = false; lastP = null;
+    x = START.x; y = START.y;
+    el.style.transition = 'transform .35s ease';
+    put(el, x, y);
+    setTimeout(function () { el.style.transition = ''; }, 360);
+    speedBar.style.width = '0%';
+    if (msg) { sfx.wrong(); spura(msg); }
+  }
+
+  el.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    lastP = { x: e.clientX, y: e.clientY, t: performance.now() };
+    el.setPointerCapture(e.pointerId);
+    sfx.pick();
+    spura('살~살~ 천천히 🫙');
+  });
+
+  el.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastP.t);
+    const dist = Math.hypot(e.clientX - lastP.x, e.clientY - lastP.y);
+    const speed = dist / dt;      // px / 밀리초
+    lastP = { x: e.clientX, y: e.clientY, t: now };
+
+    // 속도계
+    const pct = clamp(speed / LIMIT * 100, 0, 100);
+    speedBar.style.width = pct + '%';
+    speedBar.style.background = pct > 70 ? '#e94b3c' : (pct > 40 ? '#ffb84d' : '#6ec87a');
+
+    if (speed > LIMIT) { reset('앗, 너무 빨라! 유리는 살살 옮겨야 해 😮'); return; }
+
+    const p = local(host, e);
+    x = clamp(p.x, HALF, W - HALF);
+    y = clamp(p.y, HALF, H - HALF);
+    put(el, x, y);
+
+    if (Math.abs(x - target._x) < target._w / 2 + 12 && y > target._y - 30) {
+      // 도착!
+      dragging = false;
+      got++; hud(got, GOAL, '🫙');
+      sfx.correct(); burstIn(host, x, y, ['✨','💚'], 8);
+      spura('조심조심 잘했어! ' + cur.name + ' 완료 🎉', { jump: true });
+      if (got >= GOAL) { done(); return; }
+      cur = pick(trashOf('glass'));
+      el.textContent = cur.emoji;
+      reset(null);
+    }
+  });
+
+  el.addEventListener('pointerup', function () { dragging = false; speedBar.style.width = '0%'; });
+  el.addEventListener('pointercancel', function () { reset(null); });
+}
+
+/* ---- 5단계: 잠자리채로 모으기 (비닐) ------------------------------------ */
+function stage5(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 6;
+  let got = 0, items = [], netX = W / 2, netY = H / 2;
+
+  hud(0, GOAL, '🛍️');
+  stageHint = '채를 끌어서 바스락거리는 비닐만 모아줘!';
+  const vBW = Math.min(BIN_W, W - 30);
+  bin(host, 'vinyl', W - vBW / 2 - 6, H - 70, vBW);
+
+  const net = sprite(host, '🥅');
+  net.style.fontSize = '60px';
+  net.style.zIndex = '5';
+  put(net, netX, netY);
+
+  function move(e) {
+    const p = local(host, e);
+    netX = clamp(p.x, HALF, W - HALF);
+    netY = clamp(p.y, HALF, H - HALF);
+    put(net, netX, netY);
+  }
+  host.addEventListener('pointerdown', move);
+  host.addEventListener('pointermove', move);
+
+  const VINYL = trashOf('vinyl');
+  const OTHER = trashOf('glass').concat(trashOf('paper'));
+
+  function spawn(forceVinyl) {
+    const v = forceVinyl || Math.random() < 0.7;
+    const t = v ? pick(VINYL) : pick(OTHER);
+    const el = sprite(host, t.emoji);
+    const it = { el: el, t: t, vinyl: v, x: rnd(HALF + 6, W - HALF - 6), y: rnd(HALF + 6, H - 105), vx: rnd(-70, 70) || 40, vy: rnd(-50, 50) || 30 };
+    put(el, it.x, it.y);
+    items.push(it);
+  }
+  for (let i = 0; i < 5; i++) spawn(true);
+  for (let i = 0; i < 2; i++) spawn(false);
+
+  let scold = 0;   // 힌트를 너무 자주 말하지 않게 하는 시간
+  loop(function (dt) {
+    scold -= dt;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      it.x += it.vx * dt; it.y += it.vy * dt;
+      if (it.x < HALF) { it.x = HALF; it.vx = Math.abs(it.vx); }
+      if (it.x > W - HALF) { it.x = W - HALF; it.vx = -Math.abs(it.vx); }
+      if (it.y < HALF) { it.y = HALF; it.vy = Math.abs(it.vy); }
+      if (it.y > H - 95) { it.y = H - 95; it.vy = -Math.abs(it.vy); }
+      put(it.el, it.x, it.y);
+
+      if (Math.hypot(it.x - netX, it.y - netY) < GRAB + 6) {
+        if (it.vinyl) {
+          it.el.remove(); items.splice(i, 1);
+          got++; hud(got, GOAL, '🛍️');
+          sfx.correct(); burstIn(host, it.x, it.y, ['✨','💜'], 6);
+          spura(it.t.name + ' 잡았다! 비닐 통으로 🎉', { jump: true });
+          if (got >= GOAL) { done(); return; }
+          spawn(true);
+        } else if (scold <= 0) {
+          scold = 2;
+          sfx.wrong();
+          spura('그건 비닐이 아니야! ' + it.t.hint);
+        }
+      }
+    }
+  });
+}
+
+/* ---- 6단계: 좌우 2지선다 (음식물이냐 아니냐) -----------------------------
+   이 스테이지가 가르치는 핵심: 음식물 쓰레기는 "동물이 먹을 수 있는 것"입니다.
+   뼈·껍데기는 딱딱해서 사료로 못 만들기 때문에 일반쓰레기입니다.        */
+function stage6(host, done) {
+  const GOAL = 8;
+  let got = 0, cur = null, queue = [];
+  // busy: 정답을 맞힌 뒤 다음 문제가 나오기까지 0.7초 동안 버튼을 잠급니다.
+  // 없으면 아이가 연타했을 때 한 문제로 점수가 여러 번 올라갑니다.
+  let busy = false;
+
+  const YES = [
+    { name: '사과 껍질',   emoji: '🍎', hint: '동물이 먹을 수 있어! 음식물이야.' },
+    { name: '바나나 껍질', emoji: '🍌', hint: '말랑말랑해서 음식물이야.' },
+    { name: '수박 껍질',   emoji: '🍉', hint: '잘게 자르면 음식물이야.' },
+    { name: '남은 밥',     emoji: '🍚', hint: '먹다 남은 밥은 음식물이야.' },
+    { name: '배추',        emoji: '🥬', hint: '동물이 먹을 수 있는 채소야.' },
+    { name: '귤 껍질',     emoji: '🍊', hint: '말랑한 과일 껍질이야. 음식물!' },
+  ];
+  const NO = [
+    { name: '닭 뼈',       emoji: '🍗', hint: '뼈는 너무 딱딱해서 동물이 못 먹어. 일반쓰레기야!' },
+    { name: '조개 껍데기', emoji: '🐚', hint: '껍데기는 돌처럼 딱딱해. 일반쓰레기야!' },
+    { name: '계란 껍데기', emoji: '🥚', hint: '계란 껍데기도 딱딱해서 일반쓰레기야!' },
+    { name: '티백',        emoji: '🍵', hint: '티백은 천으로 되어 있어. 일반쓰레기야!' },
+  ];
+
+  hud(0, GOAL, '🍽️');
+  stageHint = '동물이 먹을 수 있으면 음식물, 딱딱하면 일반쓰레기!';
+
+  const stage = document.createElement('div');
+  stage.style.cssText = 'position:absolute;left:0;right:0;top:20px;bottom:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px';
+  host.appendChild(stage);
+  const face = document.createElement('div');
+  face.style.cssText = 'font-size:96px;line-height:1';
+  const label = document.createElement('div');
+  label.style.cssText = 'font-size:24px;font-weight:900;color:#34432f;background:rgba(255,255,255,.9);border-radius:14px;padding:7px 18px';
+  stage.appendChild(face); stage.appendChild(label);
+
+  const row = document.createElement('div');
+  row.className = 'choice-row';
+  row.innerHTML =
+    '<button class="choice b-food" data-food="1"><span class="ci">🍽️</span>음식물</button>' +
+    '<button class="choice b-etc"  data-food="0"><span class="ci">🗑️</span>일반쓰레기</button>';
+  host.appendChild(row);
+
+  function next() {
+    busy = false;
+    if (queue.length === 0) {
+      queue = shuffle(YES.map(function (t) { return { t: t, food: true }; })
+              .concat(NO.map(function (t) { return { t: t, food: false }; })));
+    }
+    cur = queue.pop();
+    face.textContent = cur.t.emoji;
+    label.textContent = cur.t.name;
+    face.style.animation = 'none'; void face.offsetWidth; face.style.animation = 'pop .35s cubic-bezier(.2,1.6,.4,1)';
+    spura(cur.t.name + '은 어디로 갈까?', { voice: true });
+  }
+
+  row.querySelectorAll('.choice').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (busy) return;
+      const said = btn.dataset.food === '1';
+      if (said === cur.food) {
+        busy = true;
+        got++; hud(got, GOAL, '🍽️');
+        sfx.correct();
+        const r = btn.getBoundingClientRect();
+        burst(r.left + r.width / 2, r.top + 10, ['✨','🎉'], 8);
+        spura('맞았어! ' + cur.t.hint, { jump: true });
+        if (got >= GOAL) { done(); return; }
+        setTimeout(next, 700);
+      } else {
+        sfx.wrong();
+        spura('음~ 다시 생각해보자. ' + cur.t.hint);
+      }
+    });
+  });
+
+  next();
+}
+
+/* ---- 7단계: 기울여 비우기 ------------------------------------------------ */
+function stage7(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 3;
+  let got = 0, level = 100, rot = 0, dragging = false, startX = 0, startRot = 0;
+
+  hud(0, GOAL, '🥛');
+  stageHint = '통을 좌우로 끌면 기울어져! 다 쏟아질 때까지 기울여줘.';
+
+  const CUPS = [
+    { name: '우유팩', face: '🥛', color: '#ffffff, #e8e8e8' },
+    { name: '주스컵', face: '🧃', color: '#ffb56b, #e0762f' },
+    { name: '요구르트병', face: '🍼', color: '#fff3d6, #f2d68a' },
+  ];
+  let ci = 0;
+
+  const cup = document.createElement('div');
+  cup.className = 'cup';
+  cup.innerHTML = '<div class="liquid"></div><div class="face"></div>';
+  host.appendChild(cup);
+  const liquid = cup.querySelector('.liquid');
+  const cface = cup.querySelector('.face');
+
+  const CX = W / 2 - CUP_W / 2, CY = H / 2 - CUP_H / 2 - 20;
+  function draw() {
+    cup.style.transform = 'translate(' + CX + 'px,' + CY + 'px) rotate(' + rot + 'deg)';
+    liquid.style.height = level + '%';
+  }
+  function load() {
+    const c = CUPS[ci % CUPS.length];
+    cface.textContent = c.face;
+    liquid.style.background = 'linear-gradient(' + c.color + ')';
+    level = 100; rot = 0; draw();
+    spura(c.name + '에 아직 남아있어! 기울여서 비워줘.', { voice: true });
+  }
+  load();
+
+  cup.addEventListener('pointerdown', function (e) {
+    dragging = true; startX = e.clientX; startRot = rot;
+    cup.setPointerCapture(e.pointerId);
+    sfx.pick();
+  });
+  cup.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    rot = clamp(startRot + (e.clientX - startX) * 0.55, -95, 95);
+    draw();
+  });
+  cup.addEventListener('pointerup', function () { dragging = false; });
+  cup.addEventListener('pointercancel', function () { dragging = false; });
+
+  let dripT = 0;
+  loop(function (dt) {
+    // 55도 넘게 기울이면 쏟아집니다
+    if (Math.abs(rot) > 55 && level > 0) {
+      level = Math.max(0, level - 42 * dt);
+      draw();
+      dripT -= dt;
+      if (dripT <= 0) {
+        dripT = 0.12;
+        sfx.pour();
+        burstIn(host, CX + CUP_W / 2 + (rot > 0 ? 46 : -46), CY + 44, ['💧'], 2);
+      }
+      if (level <= 0) {
+        got++; hud(got, GOAL, '🥛');
+        sfx.correct(); burstIn(host, W / 2, H / 2, ['✨','💧'], 8);
+        spura('싹 비웠다! 남은 게 있으면 재활용이 안 돼 🎉', { jump: true });
+        if (got >= GOAL) { done(); return; }
+        ci++;
+        setTimeout(load, 600);
+      }
+    } else if (!dragging && Math.abs(rot) > 0.5) {
+      // 손을 떼면 천천히 제자리로
+      rot += (0 - rot) * Math.min(1, dt * 6);
+      draw();
+    }
+  });
+}
+
+/* ---- 8단계: 문질러 닦기 -------------------------------------------------- */
+function stage8(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 3;
+  let got = 0, spots = [];
+  // busy: 다 닦은 뒤 다음 통이 나오기까지 0.6초 동안 잠급니다.
+  // 없으면 계속 문지르는 동안 한 통으로 점수가 여러 번 올라갑니다.
+  let busy = false;
+
+  hud(0, GOAL, '🫧');
+  stageHint = '손가락으로 쓱쓱 문질러줘! 얼룩이 다 없어지면 끝이야.';
+
+  const FACES = ['🥫','🍶','🧴'];
+  const NAMES = ['통조림 캔','유리병','샴푸통'];
+  let fi = 0;
+
+  const box = document.createElement('div');
+  box.className = 'washbin';
+  const BX = W / 2 - WASH / 2, BY = H / 2 - WASH / 2 - 10;
+  const DIRT = 46, DH = DIRT / 2;
+  box.style.transform = 'translate(' + BX + 'px,' + BY + 'px)';
+  host.appendChild(box);
+
+  function load() {
+    busy = false;
+    spots.forEach(function (s) { s.el.remove(); });
+    spots = [];
+    box.textContent = FACES[fi % FACES.length];
+    for (let i = 0; i < 5; i++) {
+      const el = document.createElement('div');
+      el.className = 'dirt';
+      const x = rnd(DH + 6, WASH - DH - 6), y = rnd(DH + 6, WASH - DH - 6);
+      el.style.transform = 'translate(' + (BX + x - DH) + 'px,' + (BY + y - DH) + 'px)';
+      host.appendChild(el);
+      spots.push({ el: el, x: BX + x, y: BY + y, life: 1 });
+    }
+    spura(NAMES[fi % NAMES.length] + '에 음식물이 묻었어! 쓱쓱 문질러줘.', { voice: true });
+  }
+  load();
+
+  let rubT = 0;
+  function rub(e) {
+    if (busy) return;
+    if (e.buttons === 0 && e.pointerType === 'mouse') return;   // 마우스는 누른 채로만
+    const p = local(host, e);
+    let changed = false;
+
+    for (let i = spots.length - 1; i >= 0; i--) {
+      const s = spots[i];
+      if (Math.hypot(p.x - s.x, p.y - s.y) < 40) {
+        s.life -= 0.16;
+        changed = true;
+        if (s.life <= 0) {
+          s.el.remove(); spots.splice(i, 1);
+          burstIn(host, s.x, s.y, ['💧','🫧'], 4);
+        } else {
+          s.el.style.opacity = s.life;
+          s.el.style.transform = 'translate(' + (s.x - DH) + 'px,' + (s.y - DH) + 'px) scale(' + (0.4 + s.life * 0.6) + ')';
+        }
+      }
+    }
+
+    if (changed) {
+      rubT--;
+      if (rubT <= 0) { rubT = 4; sfx.scrub(); }
+    }
+
+    if (spots.length === 0) {
+      busy = true;
+      got++; hud(got, GOAL, '🫧');
+      sfx.correct(); burstIn(host, W / 2, H / 2, ['✨','🫧','💧'], 10);
+      spura('반짝반짝! 헹궈야 재활용이 돼 🎉', { jump: true });
+      if (got >= GOAL) { done(); return; }
+      fi++;
+      setTimeout(load, 600);
+    }
+  }
+  host.addEventListener('pointermove', rub);
+  host.addEventListener('pointerdown', rub);
+}
+
+/* ---- 9단계: 컨베이어 분류 (섞지 않기) ----------------------------------- */
+function stage9(host, done) {
+  const W = host.clientWidth, H = host.clientHeight;
+  const GOAL = 8;
+  const BELT_Y = H - 62;
+  let got = 0, items = [], spawnT = 0.3;
+
+  hud(0, GOAL, '🔀');
+  stageHint = '종류가 섞이면 재활용을 못 해! 알맞은 통으로 끌어줘.';
+
+  const belt = document.createElement('div');
+  belt.className = 'belt';
+  host.appendChild(belt);
+
+  /* 통 4개를 위쪽에 나란히 놓습니다.
+     통 폭을 고정해두면 좁은 폰(가로 340px 정도)에서 서로 겹칩니다.
+     그래서 화면을 4등분한 폭에 맞춰 자동으로 줄어들게 합니다. */
+  const TYPES = ['plastic','paper','can','food'];
+  const BW = clamp(W / 4 - 6, 68, BIN_W);
+  const bins = TYPES.map(function (type, i) {
+    const x = (W / 4) * i + W / 8;
+    return bin(host, type, x, 8, BW);
+  });
+
+  function spawn() {
+    const type = pick(TYPES);
+    const t = pick(trashOf(type));
+    const el = sprite(host, t.emoji);
+    const it = { el: el, t: t, x: -30, y: BELT_Y, vx: rnd(48, 70), grabbed: false };
+    put(el, it.x, it.y);
+
+    el.addEventListener('pointerdown', function (e) {
+      it.grabbed = true;
+      el.setPointerCapture(e.pointerId);
+      el.style.zIndex = '10';
+      sfx.pick();
+      spura(it.t.name + '은 어느 통일까?');
+    });
+    el.addEventListener('pointermove', function (e) {
+      if (!it.grabbed) return;
+      const p = local(host, e);
+      it.x = clamp(p.x, HALF, W - HALF);
+      it.y = clamp(p.y, HALF, H - HALF);
+      put(el, it.x, it.y);
+      bins.forEach(function (b) {
+        b.classList.toggle('hot', Math.abs(it.x - b._x) < BW / 2 + 4 && it.y < 105);
+      });
+    });
+    el.addEventListener('pointerup', function () {
+      if (!it.grabbed) return;
+      it.grabbed = false;
+      el.style.zIndex = '';
+      bins.forEach(function (b) { b.classList.remove('hot'); });
+
+      const hit = bins.find(function (b) { return Math.abs(it.x - b._x) < BW / 2 + 4 && it.y < 105; });
+      if (!hit) { it.y = BELT_Y; put(el, it.x, it.y); return; }   // 통 밖이면 벌 없이 컨베이어로
+
+      if (hit.dataset.type === it.t.type) {
+        el.remove();
+        items.splice(items.indexOf(it), 1);
+        got++; hud(got, GOAL, '🔀');
+        sfx.correct(); burstIn(host, it.x, it.y, ['✨'], 6);
+        spura('정확해! ' + BINS[it.t.type].name + ' 통 맞아 🎉', { jump: true });
+        if (got >= GOAL) { done(); return; }
+      } else {
+        sfx.wrong();
+        spura('섞이면 안 돼! ' + it.t.hint);
+        it.y = BELT_Y; put(el, it.x, it.y);
+      }
+    });
+
+    items.push(it);
+  }
+
+  loop(function (dt) {
+    spawnT -= dt;
+    if (spawnT <= 0 && items.length < 4) { spawnT = rnd(1.6, 2.4); spawn(); }
+    items.forEach(function (it) {
+      if (it.grabbed) return;
+      if (it.y < BELT_Y - 2) it.y += Math.min(300 * dt, BELT_Y - it.y);  // 놓으면 컨베이어로 내려옵니다
+      it.x += it.vx * dt;
+      if (it.x > W + 30) it.x = -30;    // 끝까지 가면 다시 왼쪽에서 (벌 없음)
+      put(it.el, it.x, it.y);
+    });
+  });
+}
+
+/* ---- 10단계: 빈칸 채워 외치기 ------------------------------------------- */
+function stage10(host, done) {
+  const ANSWERS = ['비우고', '헹구고', '섞지 않기'];
+  const DECOYS  = ['쌓아두고', '던지고', '섞기'];
+  let filled = 0;
+
+  hud(0, 3, '🏅');
+  stageHint = '비우고 → 헹구고 → 섞지 않기! 순서대로 골라줘.';
+
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:14px';
+  host.appendChild(wrap);
+
+  const p = document.createElement('div');
+  p.className = 'promise';
+  p.innerHTML =
+    '🌏 우리의 약속 🌏<br>' +
+    '남은 것은 <span class="blank" id="bk0">____</span>,<br>' +
+    '물로 <span class="blank" id="bk1">____</span>,<br>' +
+    '종류별로 <span class="blank" id="bk2">____</span>!';
+  wrap.appendChild(p);
+
+  const chips = document.createElement('div');
+  chips.className = 'chips';
+  wrap.appendChild(chips);
+
+  shuffle(ANSWERS.concat(DECOYS)).forEach(function (word) {
+    const c = document.createElement('button');
+    c.className = 'chip';
+    c.textContent = word;
+    c.addEventListener('click', function () {
+      if (word === ANSWERS[filled]) {
+        const bk = document.getElementById('bk' + filled);
+        bk.textContent = word;
+        bk.classList.add('filled');
+        c.classList.add('used');
+        filled++;
+        hud(filled, 3, '🏅');
+        sfx.correct();
+        const r = bk.getBoundingClientRect();
+        burst(r.left + r.width / 2, r.top, ['✨'], 6);
+        if (filled >= 3) {
+          spura('약속 완성! 다 같이 외쳐보자! 📣', { jump: true });
+          chips.classList.add('hidden');
+          shoutBtn.classList.remove('hidden');
+        } else {
+          spura('맞았어! 다음은 뭘까?', { jump: true });
+        }
+      } else {
+        sfx.wrong();
+        spura('음~ 그건 우리 약속이 아니야. 다시 골라볼까?');
+      }
+    });
+    chips.appendChild(c);
+  });
+
+  const shoutBtn = document.createElement('button');
+  shoutBtn.className = 'shout hidden';
+  shoutBtn.textContent = '📣 다 같이 외치자!';
+  shoutBtn.addEventListener('click', function () {
+    shoutBtn.disabled = true;
+    sfx.finish();
+    speak('남은 것은 비우고! 물로 헹구고! 종류별로 섞지 않기!');
+    const r = host.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2, ['🎉','✨','🌏','💚','🏅'], 20);
+    spura('멋져! 이제 너는 분리수거 박사야 🏅', { jump: true });
+    setTimeout(done, 3200);        // 푸라가 다 외칠 때까지 기다립니다
+  });
+  host.appendChild(shoutBtn);
+
+  spura('빈칸에 알맞은 말을 골라줘!', { voice: true });
+}
+
+
+/* =========================================================================
+   9. 복습 모드 — 6바구니 드래그 게임 (1~6단계를 다 배우면 열립니다)
+   ========================================================================= */
+
+let round = [], idx = 0, tried = false, earned = 0, dragging = false;
+let grabDX = 0, grabDY = 0;
+const trashEl = document.getElementById('trash');
+
+function buildBaskets() {
+  const wrap = document.getElementById('baskets');
+  wrap.innerHTML = '';
+  REVIEW_BINS.forEach(function (type) {
+    const b = BINS[type];
+    const el = document.createElement('div');
+    el.className = 'basket ' + b.cls;
+    el.dataset.id = type;
+    el.innerHTML = '<div class="bi">' + b.icon + '</div><div class="bn">' + b.name + '</div>';
+    wrap.appendChild(el);
+  });
+}
+
+function renderProgress() {
+  const row = document.getElementById('progressRow');
+  row.innerHTML = '';
+  for (let i = 0; i < REVIEW_SIZE; i++) {
+    const p = document.createElement('div');
+    p.className = 'pip' + (i < idx ? ' done' : '');
+    row.appendChild(p);
+  }
+}
+
+function startReview() {
+  if (playsLeft() <= 0) { renderHome(); show('home'); return; }
+  round = shuffle(TRASH).slice(0, REVIEW_SIZE);
+  idx = 0; earned = 0;
+  renderProgress();
+  renderCoins();
+  show('review');
+  showTrash();
+}
+
+function showTrash() {
+  const t = round[idx];
+  tried = false;
+  trashEl.querySelector('.emoji').textContent = t.emoji;
+  trashEl.querySelector('.label').textContent = t.name;
+  resetTrashPosition();
+  trashEl.classList.add('idle');
+  pura('review', t.name + '이야! 어디에 넣을까?', { voice: true });
+}
+
+function resetTrashPosition() {
+  const stage = document.getElementById('trashStage');
+  const sr = stage.getBoundingClientRect();
+  const tr = trashEl.getBoundingClientRect();
+  trashEl.style.left = (sr.width / 2 - tr.width / 2) + 'px';
+  trashEl.style.top  = (sr.height / 2 - tr.height / 2) + 'px';
+}
+
+/* HTML5의 기본 드래그 기능(draggable)은 태블릿·폰 터치에서 동작하지 않습니다.
+   그래서 Pointer Events를 씁니다. 마우스와 손가락을 똑같이 처리해 줍니다. */
+trashEl.addEventListener('pointerdown', function (e) {
+  if (dragging) return;
+  initAudio();
+  dragging = true;
+  trashEl.classList.add('grabbing');
+  trashEl.classList.remove('idle');
+  trashEl.setPointerCapture(e.pointerId);   // 손가락이 빨리 움직여도 놓치지 않게 붙잡습니다
+  const r = trashEl.getBoundingClientRect();
+  grabDX = e.clientX - r.left;
+  grabDY = e.clientY - r.top;
+  sfx.pick();
+});
+
+trashEl.addEventListener('pointermove', function (e) {
+  if (!dragging) return;
+  e.preventDefault();
+  const stage = document.getElementById('trashStage').getBoundingClientRect();
+  trashEl.style.left = (e.clientX - stage.left - grabDX) + 'px';
+  trashEl.style.top  = (e.clientY - stage.top  - grabDY) + 'px';
+  highlightBasket(e.clientX, e.clientY);
+});
+
+trashEl.addEventListener('pointerup', function (e) {
+  if (!dragging) return;
+  dragging = false;
+  trashEl.classList.remove('grabbing');
+  clearHighlight();
+  const hit = basketAt(e.clientX, e.clientY);
+  if (hit) dropReview(hit, e.clientX, e.clientY);
+  else { resetTrashPosition(); trashEl.classList.add('idle'); }
+});
+
+trashEl.addEventListener('pointercancel', function () {
+  dragging = false;
+  trashEl.classList.remove('grabbing');
+  clearHighlight();
+  resetTrashPosition();
+  trashEl.classList.add('idle');
+});
+
+function basketAt(x, y) {
+  const list = document.querySelectorAll('.basket');
+  for (const el of list) {
+    const r = el.getBoundingClientRect();
+    // 위쪽으로 넉넉하게 잡아줍니다. 저학년은 정확히 놓기 어렵습니다.
+    if (x >= r.left && x <= r.right && y >= r.top - 40 && y <= r.bottom) return el;
+  }
+  return null;
+}
+function highlightBasket(x, y) {
+  const hit = basketAt(x, y);
+  document.querySelectorAll('.basket').forEach(function (el) { el.classList.toggle('hot', el === hit); });
+}
+function clearHighlight() {
+  document.querySelectorAll('.basket').forEach(function (el) { el.classList.remove('hot'); });
+}
+
+function dropReview(basketEl, x, y) {
+  const t = round[idx];
+  const picked = basketEl.dataset.id;
+
+  if (picked === t.type) {
+    sfx.correct();
+    burst(x, y, ['✨','⭐','🌟','💚'], 12);
+    S.acorn += 2; earned += 2;
+    S.stats.items++;
+    S.stats.cat[t.type] = (S.stats.cat[t.type] || 0) + 1;
+    if (!tried) S.stats.firstTry++;      // 한 번에 맞췄을 때만 셉니다
+    save();
+    renderCoins();
+    pura('review', '딩동댕! ' + BINS[t.type].name + ' 맞아! 🎉', { voice: true, jump: true });
+    setTimeout(function () { sfx.coin(); burst(x, y - 20, ['🌰'], 3); }, 250);
+
+    trashEl.style.transition = 'transform .3s, opacity .3s';
+    trashEl.style.transform = 'scale(.2)';
+    trashEl.style.opacity = '0';
+    idx++;
+    renderProgress();
+
+    setTimeout(function () {
+      trashEl.style.transition = ''; trashEl.style.transform = ''; trashEl.style.opacity = '';
+      if (idx >= REVIEW_SIZE) finishReview();
+      else showTrash();
+    }, 850);
+
+  } else {
+    /* 오답: 벌은 없고 힌트만 줍니다 (저학년 UX 원칙) */
+    tried = true;
+    sfx.wrong();
+    pura('review', '음~ 여기가 아니야. ' + t.hint, { voice: true });
+    const rightEl = document.querySelector('.basket[data-id="' + t.type + '"]');
+    rightEl.classList.remove('hint');
+    void rightEl.offsetWidth;
+    rightEl.classList.add('hint');
+    resetTrashPosition();
+    trashEl.classList.add('idle');
+  }
+}
+
+function finishReview() {
+  S.today.plays++;
+  S.stats.rounds++;
+  S.dew += 1;
+  save();
+
+  sfx.finish();
+  const app = document.getElementById('app').getBoundingClientRect();
+  burst(app.left + app.width / 2, app.top + app.height / 3, ['🎉','✨','🌰','💧','🍃'], 18);
+
+  document.getElementById('resultEmoji').textContent = '🎉';
+  document.getElementById('resultTitle').textContent = '복습 완료!';
+  document.getElementById('rewardAcorn').textContent = earned;
+  document.getElementById('rewardDew').textContent = 1;
+  document.getElementById('dewWrap').classList.remove('hidden');
+  const left = playsLeft();
+  document.getElementById('resultSub').textContent =
+    left > 0 ? '오늘 ' + left + '번 더 할 수 있어요' : '오늘은 끝! 내일 또 만나요 🌙';
+  document.getElementById('btnResultNext').classList.add('hidden');
+  document.getElementById('btnResultAgain').disabled = left <= 0;
+  curStage = 0;                 // 복습이었다는 표시 (🔁 버튼이 복습을 다시 켜도록)
+  openModal('result');
+  speak('복습 완료! 도토리 ' + earned + '개를 모았어.');
+}
+
+document.getElementById('btnHint').addEventListener('click', function () {
+  initAudio();
+  const t = round[idx];
+  if (!t) return;
+  pura('review', t.hint, { voice: true });
+  const rightEl = document.querySelector('.basket[data-id="' + t.type + '"]');
+  rightEl.classList.remove('hint');
+  void rightEl.offsetWidth;
+  rightEl.classList.add('hint');
+});
+
+
+/* =========================================================================
+   10. 상점 / 우체통 / 대시보드
+   ========================================================================= */
+
+function renderShop() {
+  renderCoins();
+  const grid = document.getElementById('shopGrid');
+  grid.innerHTML = '';
+
+  SHOP.forEach(function (item) {
+    const have = S.owned[item.id] || 0;
+    const money = item.cur === 'acorn' ? S.acorn : S.dew;
+    const canBuy = money >= item.cost && S.village.length < SLOTS.length;
+    const icon = item.cur === 'acorn' ? '🌰' : '💧';
+
+    const el = document.createElement('div');
+    el.className = 'shop-item';
+    el.innerHTML =
+      '<div class="si">' + item.emoji + '</div>' +
+      '<div class="sn">' + item.name + '</div>' +
+      '<button class="buy" ' + (canBuy ? '' : 'disabled') + '>' + icon + ' ' + item.cost + '</button>' +
+      '<div class="owned">' + (have > 0 ? '가진 개수 ' + have : '&nbsp;') + '</div>';
+    el.querySelector('.buy').addEventListener('click', function () { buy(item); });
+    grid.appendChild(el);
+  });
+}
+
+function buy(item) {
+  initAudio();
+  const money = item.cur === 'acorn' ? S.acorn : S.dew;
+
+  if (S.village.length >= SLOTS.length) { speak('마을이 가득 찼어!'); return; }
+  if (money < item.cost) { sfx.wrong(); speak('도토리가 조금 모자라. 숲속 학교에서 더 배워보자!'); return; }
+
+  if (item.cur === 'acorn') S.acorn -= item.cost;
+  else S.dew -= item.cost;
+
+  S.owned[item.id] = (S.owned[item.id] || 0) + 1;
+  // 새로 산 물건은 빈 자리에 먼저 놓아둡니다. 그 다음은 아이가 끌어서 옮기면 됩니다.
+  const slot = SLOTS[S.village.length % SLOTS.length];
+  S.village.push({ id: item.id, x: slot.x, y: slot.y });
+  save();
+
+  sfx.coin();
+  renderShop();
+  renderVillage();
+
+  const before = Math.floor((S.village.length - 1) / 2);
+  const after  = Math.floor(S.village.length / 2);
+  if (after > before && after <= ANIMALS.length) speak(item.name + '을 놓았어! 어? 동물 친구가 놀러 왔어!');
+  else if (S.village.length === 1) speak(item.name + '을 마을에 놓았어! 손가락으로 끌면 옮길 수 있어.');
+  else speak(item.name + '을 마을에 놓았어!');
+}
+
+function renderMail() {
+  const list = document.getElementById('mailList');
+  list.innerHTML = '';
+  if (S.letters.length === 0) {
+    list.innerHTML = '<div style="text-align:center;color:#8a9a8d;font-weight:700;padding:30px 0">아직 편지가 없어요 📭</div>';
+    return;
+  }
+  // 새 편지가 위로 오게
+  S.letters.slice().reverse().forEach(function (l, i) {
+    const realIdx = S.letters.length - 1 - i;
+    const el = document.createElement('div');
+    el.className = 'letter' + (l.read ? ' read' : '');
+    el.innerHTML =
+      '<div class="lt">' +
+        '<div class="lf">' + escapeHtml(l.from) + (l.read ? '' : ' <span class="lnew">새 편지</span>') + '</div>' +
+        '<div class="lb">' + escapeHtml(l.text) + '</div>' +
+      '</div><button class="speak">🔊</button>';
+    el.querySelector('.speak').addEventListener('click', function (e) {
+      e.stopPropagation(); initAudio(); speak(l.text);
+    });
+    el.addEventListener('click', function () { openLetter(realIdx); });
+    list.appendChild(el);
+  });
+}
+
+function openLetter(i) {
+  const l = S.letters[i];
+  initAudio();
+  speak(l.text);
+  if (!l.read) {
+    l.read = true;
+    if (l.reward) {
+      S.acorn += l.reward;
+      sfx.coin();
+      const box = document.getElementById('mailList').getBoundingClientRect();
+      burst(box.left + box.width / 2, box.top + 60, ['🌰','✨'], 8);
+      setTimeout(function () { speak('편지를 열어봐서 도토리 ' + l.reward + '개를 받았어!'); }, 2200);
+    }
+    save();
+    renderCoins();
+    renderMail();
+    renderMailBadge();
+  }
+}
+
+// 부모가 쓴 글자에 < 같은 기호가 들어가도 화면이 깨지지 않게 합니다.
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function renderDash() {
+  const st = S.stats;
+  document.getElementById('stRounds').textContent = st.rounds;
+  document.getElementById('stStages').textContent = S.cleared.length + '/' + STAGES.length;
+  document.getElementById('stAcc').textContent =
+    st.items === 0 ? '—' : Math.round((st.firstTry / st.items) * 100) + '%';
+
+  // 배움 진행 (1~10단계 도장)
+  const track = document.getElementById('stageTrack');
+  track.innerHTML = '';
+  STAGES.forEach(function (s) {
+    const d = document.createElement('div');
+    d.className = isCleared(s.n) ? 'ok' : '';
+    d.textContent = s.n;
+    d.title = s.learn;
+    track.appendChild(d);
+  });
+
+  // 복습 모드 종류별 정답 막대
+  const bars = document.getElementById('catBars');
+  bars.innerHTML = '';
+  const max = Math.max(1, ...REVIEW_BINS.map(function (t) { return st.cat[t] || 0; }));
+  REVIEW_BINS.forEach(function (type) {
+    const n = st.cat[type] || 0;
+    const b = BINS[type];
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML =
+      '<div class="bl">' + b.icon + ' ' + b.name + '</div>' +
+      '<div class="bar-bg"><div class="bar-fg" style="width:' + (n / max * 100) + '%;background:' + b.color + '"></div></div>' +
+      '<div class="bv">' + n + '개</div>';
+    bars.appendChild(row);
+  });
+
+  // 환경 미션
+  const ml = document.getElementById('missionList');
+  ml.innerHTML = '';
+  MISSIONS.forEach(function (m, i) {
+    const isDone = S.missions.indexOf(i) >= 0;
+    const el = document.createElement('div');
+    el.className = 'mission' + (isDone ? ' done' : '');
+    el.innerHTML = '<div class="mc">' + (isDone ? '✅' : '⬜') + '</div><div>' + m + '</div>';
+    el.addEventListener('click', function () {
+      if (isDone) S.missions = S.missions.filter(function (x) { return x !== i; });
+      else S.missions.push(i);
+      save(); renderDash();
+    });
+    ml.appendChild(el);
+  });
+}
+
+document.getElementById('btnSendMsg').addEventListener('click', function () {
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if (!text) return;
+  S.letters.push({ from: '보호자·선생님', text: text, read: false, reward: 5 });
+  save();
+  input.value = '';
+  renderMailBadge();
+  const btn = document.getElementById('btnSendMsg');
+  btn.textContent = '✅ 우체통에 넣었어요!';
+  setTimeout(function () { btn.textContent = '💌 우체통으로 보내기'; }, 1800);
+});
+
+document.getElementById('btnReset').addEventListener('click', function () {
+  if (!confirm('도토리, 마을, 편지, 배운 단계가 모두 사라집니다.\n정말 지울까요?')) return;
+  localStorage.removeItem(SAVE_KEY);
+  S = loadState(); save();
+  closeModal('dash');
+  renderHome(); show('home');
+  openTutorial();          // 처음 켠 것과 똑같은 상태이므로 설명부터 다시
+});
+
+
+/* =========================================================================
+   11. 버튼 연결 · 시작
+   ========================================================================= */
+
+document.getElementById('btnSchool').addEventListener('click', function () { initAudio(); renderSchool(); show('school'); });
+document.getElementById('btnSchoolBack').addEventListener('click', function () { renderHome(); show('home'); });
+document.getElementById('btnReview').addEventListener('click', function () { initAudio(); startReview(); });
+document.getElementById('btnReviewBack').addEventListener('click', function () { renderHome(); show('home'); });
+
+document.getElementById('btnStageBack').addEventListener('click', function () {
+  clearStage(); renderSchool(); show('school');
+});
+document.getElementById('btnStageHint').addEventListener('click', function () {
+  initAudio(); spura(stageHint, { voice: true });
+});
+
+document.getElementById('btnIntroGo').addEventListener('click', function () {
+  initAudio(); closeModal('intro'); startStage(introN);
+});
+document.getElementById('btnIntroBack').addEventListener('click', function () { closeModal('intro'); });
+
+document.getElementById('btnResultHome').addEventListener('click', function () {
+  closeModal('result'); renderHome(); show('home');
+});
+document.getElementById('btnResultAgain').addEventListener('click', function () {
+  closeModal('result');
+  if (curStage === 0) startReview();      // 복습이었으면 복습을 다시
+  else startStage(curStage);
+});
+document.getElementById('btnResultNext').addEventListener('click', function () {
+  closeModal('result');
+  if (curStage > 0 && curStage < STAGES.length) startStage(curStage + 1);
+  else { renderSchool(); show('school'); }
+});
+
+document.getElementById('btnTutNext').addEventListener('click', function () {
+  initAudio();                                   // 첫 탭에서 소리를 깨웁니다
+  sfx.pick();
+  if (tutI < TUTORIAL.length - 1) { tutI++; renderTut(); }
+  else closeTutorial();
+});
+document.getElementById('btnTutSkip').addEventListener('click', function () { initAudio(); closeTutorial(); });
+document.getElementById('btnHelp').addEventListener('click', function () { initAudio(); openTutorial(); });
+
+document.getElementById('btnShop').addEventListener('click', function () { initAudio(); renderShop(); openModal('shop'); });
+document.getElementById('mailbox').addEventListener('click', function () { initAudio(); renderMail(); openModal('mail'); });
+document.getElementById('btnDash').addEventListener('click', function () { renderDash(); openModal('dash'); });
+
+document.querySelectorAll('[data-close]').forEach(function (btn) {
+  btn.addEventListener('click', function (e) {
+    const modal = e.target.closest('.modal');
+    modal.classList.remove('on');
+    if (modal.id === 'modal-shop' || modal.id === 'modal-mail' || modal.id === 'modal-dash') renderHome();
+  });
+});
+
+document.getElementById('btnSound').addEventListener('click', function () {
+  S.sound = !S.sound;
+  save();
+  document.getElementById('btnSound').textContent = S.sound ? '🔊' : '🔇';
+  if (!S.sound && 'speechSynthesis' in window) speechSynthesis.cancel();
+  else { initAudio(); sfx.coin(); }
+});
+
+// 화면 크기가 바뀌면 (폰을 돌리면) 복습 모드의 쓰레기 위치를 다시 맞춥니다.
+window.addEventListener('resize', function () {
+  if (!dragging && document.getElementById('screen-review').classList.contains('on')) resetTrashPosition();
+});
+
+// ---- 게임 시작 ----
+function init() {
+  checkNewDay();
+  buildBaskets();
+  document.getElementById('btnSound').textContent = S.sound ? '🔊' : '🔇';
+  renderHome();
+  show('home');
+  // 처음 켠 아이에게만 게임 설명을 보여줍니다. (❓ 버튼으로 언제든 다시 볼 수 있습니다)
+  if (!S.seenIntro) openTutorial();
+}
+init();
+</script>
+</body>
+</html>
